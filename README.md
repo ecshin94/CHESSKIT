@@ -1,5 +1,5 @@
 <h1>
-  <img src="assets/logo.png" width="210" align="left" style="margin-right:12px"/>
+  <img src="assets/logo.png" width="190" align="left" style="margin-right:12px"/>
   CHESS Toolkit
 </h1>
 
