@@ -1,0 +1,41 @@
+# Sample-stage config: reads an existing HDF5 cache from build mode.
+# IMPORTANT: change paths.cache to match your build output.
+# - SevenNet build default: cache/all_embeddings.h5
+# - wACSF build default:    cache/wacsf_embeddings.h5
+
+paths:
+  cache: cache/embeddings.h5
+  report_dir: report
+
+mode: sample
+
+chess:
+  metric: fisherrao
+  k_boe: 64
+  norm: raw
+  block_size: 200000
+  radius_stop: -1.0
+  improve_patience: 10
+  k_select: 128
+  fr_eps: 1.0e-12
+  sample_frames: 4096
+  batch_ref: 1024
+  boe_batch_size: 50000
+  assign_batch: 200000
+  seed: 42
+
+misc:
+  seed: 42
+  plot_graphs: true
+  result_json: result.json       # saved under paths.report_dir; set null to disable
+
+  # Geometry-only isotropy analysis: compare CHESS vs random baseline
+  isotropy:
+    enabled: true
+    n_neighbors: 16             # fixed FR k-NN neighborhood size
+    n_folds: 5
+    search_mode: exact          # exact | approx
+    faiss_nlist: 512            # used for approx mode
+    faiss_nprobe: 32            # used for approx mode
+    max_samples: 2000           # or "full" to use all selected/random frames
+    seed: 42

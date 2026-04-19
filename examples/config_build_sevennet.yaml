@@ -1,0 +1,25 @@
+paths:
+  input: data/trajectory.extxyz
+  cache: cache/all_embeddings.h5
+  report_dir: report
+
+mode: build
+
+featurizer:
+  name: sevennet
+  config:
+    model: "7net-0"
+    device: "auto"
+    modality: null
+    enable_cueq: false
+    enable_flash: false
+    enable_oeq: false
+    cutoff: 6.0
+    batch_size: 32
+    multi_gpu: false
+    gpu_ids: null
+
+misc:
+  seed: 42
+  plot_graphs: true
+  result_json: result.json

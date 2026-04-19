@@ -1,0 +1,85 @@
+[build-system]
+requires = ["setuptools>=65.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chess-selection"
+version = "0.1.0"
+description = "Frame selection tool using CHESS Fisher-Rao sampling on atomic embeddings"
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [
+    {name = "Eui-Cheol Shin", email = "shin@pdi-berlin.de"}
+]
+requires-python = ">=3.9"
+
+dependencies = [
+    "numpy>=1.21.0",
+    "pyyaml>=5.4",
+    "scikit-learn>=1.0.0",
+    "matplotlib>=3.4.0",
+    "ase>=3.22.0",
+    "h5py>=3.3.0",
+]
+
+optional-dependencies.torch = [
+    "torch>=1.13.0",
+    "torch_geometric>=2.2.0",
+]
+optional-dependencies.sevennet = [
+    "sevenn>=0.12.0",
+]
+optional-dependencies.wacsf = [
+    # Core runtime — torch is not in base deps because it is large and optional
+    "torch>=1.13.0",
+    # ase and h5py are already in base deps but listed here for completeness
+    "ase>=3.22.0",
+    "h5py>=3.3.0",
+]
+optional-dependencies.dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=3.0.0",
+    "black>=22.0.0",
+    "isort>=5.10.0",
+    "flake8>=4.0.0",
+    "mypy>=0.950",
+]
+optional-dependencies.docs = [
+    "sphinx>=4.5.0",
+    "sphinx-rtd-theme>=1.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/username/chess-selection"
+Documentation = "https://chess-selection.readthedocs.io"
+Repository = "https://github.com/username/chess-selection.git"
+Issues = "https://github.com/username/chess-selection/issues"
+
+[project.scripts]
+chess = "chess.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages]
+find = {where = ["src"]}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+addopts = "--cov=src/chess --cov-report=term-missing --tb=short"
+
+[tool.black]
+line-length = 100
+target-version = ['py39', 'py310', 'py311']
+
+[tool.isort]
+profile = "black"
+line_length = 100
+skip_gitignore = true
+
+[tool.mypy]
+python_version = "3.9"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = false

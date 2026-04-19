@@ -1,0 +1,32 @@
+paths:
+  input: data/trajectory.extxyz
+  cache: cache/wacsf_embeddings.h5
+  report_dir: report
+
+mode: build
+
+featurizer:
+  name: wacsf
+  config:
+    rcut: 6.0
+    g2_params:
+      - [0.01, 0.0]
+      - [0.10, 0.0]
+      - [0.50, 0.0]
+      - [1.00, 0.0]
+      - [2.50, 0.0]
+      - [5.00, 0.0]
+    g4_params:
+      - [0.001, 1.0, 1.0]
+      - [0.001, 1.0, -1.0]
+      - [0.001, 2.0, 1.0]
+      - [0.001, 2.0, -1.0]
+      - [0.010, 1.0, 1.0]
+      - [0.010, 1.0, -1.0]
+    device: auto
+    batch_size: 64
+
+misc:
+  seed: 42
+  plot_graphs: true
+  result_json: result.json
