@@ -11,14 +11,8 @@ It is designed with pluggable featurizers, metrics, and selection strategies, en
 
 - **Modular architecture**: Easily extend with new featurizers, metrics, and algorithms
 - **Pluggable featurizers**: SevenNet and wACSF with extensible registry pattern
-- **CHESS Fisher-Rao metric**: robust histogram-based frame distance
 - **Frame selection**: k-center (farthest-first greedy algorithm)
-- **Analysis & visualization**: Radius convergence plots, entropy evolution
-- **Isotropy defect analysis**: geometry-only FR-local RNC covariance with CHESS vs random comparison
-- **Accelerated isotropy backends**: exact FR k-NN via torch or FAISS (exact/approx), falling back to NumPy
-- **Modern packaging**: pyproject.toml, pytest, type hints
-- **Multi-GPU support**: Accelerate SevenNet embeddings, Fisher–Rao distance metrics, and isotropy random-fold evaluation across multiple GPUs
-- **Result JSON export**: save major inputs/outputs as `report_dir/result.json` (configurable)
+- **Multi-GPU support**: Accelerate SevenNet embeddings, Fisher–Rao distance metrics
 
 ## Installation
 
