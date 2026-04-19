@@ -1,5 +1,5 @@
 <h1>
-  <img src="assets/logo.png" width="60" align="left" style="margin-right:12px"/>
+  <img src="assets/logo.png" width="150" align="left" style="margin-right:12px"/>
   CHESS Frame Selection Toolkit
 </h1>
 
