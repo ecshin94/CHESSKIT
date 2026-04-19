@@ -146,16 +146,6 @@ featurizer:
     gpu_ids: [0, 1, 2, 3]    # Use specific GPUs (null = all available)
 ```
 
-### Performance Benefits
-
-Multi-GPU acceleration applies to:
-- **SevenNet embeddings**: DataParallel model execution (2-4x speedup with 2-4 GPUs)
-- **Fisher-Rao distances**: Distributed distance matrix computation
-
-Expected speedup with 4 GPUs:
-- Embedding computation: ~3.5x
-- Fisher-Rao auto-radius: ~2.5x
-
 ### Python API
 
 ```python
@@ -178,7 +168,6 @@ E, frame_counts, F, metadata = featurizer.featurize(frames)
 
 - PyTorch with CUDA support
 - 2+ CUDA-capable GPUs
-- Sufficient GPU memory (model + data must fit on each GPU)
 
 ### Troubleshooting
 
