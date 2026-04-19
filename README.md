@@ -1,4 +1,7 @@
-# CHESS Frame Selection Toolkit
+<h1>
+  <img src="assets/logo.png" width="60" align="left" style="margin-right:12px"/>
+  CHESS Frame Selection Toolkit
+</h1>
 
 This package provides a modular Python implementation for CHESS-based frame selection from molecular dynamics trajectories.
 
