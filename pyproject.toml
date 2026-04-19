@@ -3,7 +3,7 @@ requires = ["setuptools>=65.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "chess-selection"
+name = "chess-toolkit"
 version = "0.1.0"
 description = "Frame selection tool using CHESS Fisher-Rao sampling on atomic embeddings"
 readme = "README.md"
@@ -50,10 +50,10 @@ optional-dependencies.docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/username/chess-selection"
-Documentation = "https://chess-selection.readthedocs.io"
-Repository = "https://github.com/username/chess-selection.git"
-Issues = "https://github.com/username/chess-selection/issues"
+Homepage = "https://github.com/username/chess-toolkit"
+Documentation = "https://chess-toolkit.readthedocs.io"
+Repository = "https://github.com/username/chess-toolkit.git"
+Issues = "https://github.com/username/chess-toolkit/issues"
 
 [project.scripts]
 chess = "chess.cli:main"

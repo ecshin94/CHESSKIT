@@ -17,8 +17,8 @@ This CHESS (Covering Histogram-based atomic Environments through Sampling on Sta
 ### From source (development)
 
 ```bash
-git clone https://github.com/username/chess-selection.git
-cd chess-selection
+git clone https://github.com/username/chess-toolkit.git
+cd chess-toolkit
 
 # Install in editable mode with optional dependencies
 pip install -e ".[sevennet,torch,dev]"
@@ -190,7 +190,7 @@ If you encounter GPU memory issues:
 ## Project Structure
 
 ```
-chess-selection/
+chess-toolkit/
 ├── src/chess/                    # Main package
 │   ├── featurizers/              # Pluggable feature extractors
 │   ├── transforms/               # Data transformation (PCA, pooling)
@@ -329,5 +329,5 @@ Contributions welcome! Please:
 
 ## Contact
 
-- Issues: [GitHub Issues](https://github.com/username/chess-selection/issues)
-- Discussions: [GitHub Discussions](https://github.com/username/chess-selection/discussions)
+- Issues: [GitHub Issues](https://github.com/username/chess-toolkit/issues)
+- Discussions: [GitHub Discussions](https://github.com/username/chess-toolkit/discussions)

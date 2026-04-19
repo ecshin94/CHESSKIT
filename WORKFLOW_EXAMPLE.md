@@ -143,7 +143,7 @@ python -m chess --preset chess-sample > config_sample_chess.yaml
 ### 1. Install the package
 
 ```bash
-cd chess-selection
+cd chess-toolkit
 pip install -e .
 # For optional dependencies:
 pip install -e ".[torch,sevennet]"
