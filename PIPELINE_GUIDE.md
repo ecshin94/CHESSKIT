@@ -276,7 +276,7 @@ Sample stage reads GPU settings from:
 - `featurizer.config.multi_gpu`
 - `featurizer.config.gpu_ids`
 
-These GPU settings also accelerate isotropy defect computations. Exact Fisher–Rao k-NN now prefers `cuML` automatically when available; otherwise torch-based batched search and GPU post-processing are used. With multiple GPUs, random isotropy folds are distributed across devices when possible.
+These GPU settings also accelerate isotropy defect computations. Exact Fisher–Rao k-NN uses torch (CUDA when available) or NumPy. With multiple GPUs, random isotropy folds are distributed across devices when possible.
 
 ## Cache Contract
 

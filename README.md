@@ -1,24 +1,24 @@
 <h1>
   <img src="assets/logo.png" width="200" align="left" style="margin-right:12px"/>
-  CHESS Frame Selection Toolkit
+  CHESS (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds)
 </h1>
 
-This package provides a modular Python implementation for CHESS-based frame selection from molecular dynamics trajectories.
+This package provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories. 
 
-This package provides a modern, modular Python implementation with pluggable featurizers, metrics, and selection strategies.
+It is designed with pluggable featurizers, metrics, and selection strategies, enabling flexible and extensible workflows for atomistic data curation and sampling.
 
 ## Features
 
-- ✨ **Modular architecture**: Easily extend with new featurizers, metrics, and algorithms
-- 🔌 **Pluggable featurizers**: SevenNet and wACSF with extensible registry pattern
-- 📊 **CHESS Fisher-Rao metric**: robust histogram-based frame distance
-- 🎯 **Frame selection**: k-center (farthest-first greedy algorithm)
-- 📈 **Analysis & visualization**: Radius convergence plots, entropy evolution
-- 🚦 **Isotropy defect analysis**: geometry-only FR-local RNC covariance with CHESS vs random comparison
-- ⚡ **Accelerated isotropy backends**: exact FR k-NN prefers `cuML` on CUDA when available, otherwise falls back to torch/NumPy automatically
-- �📦 **Modern packaging**: pyproject.toml, pytest, type hints
-- 🚀 **Multi-GPU support**: Accelerate SevenNet embeddings, Fisher–Rao distance metrics, and isotropy random-fold evaluation across multiple GPUs
-- 📝 **Result JSON export**: save major inputs/outputs as `report_dir/result.json` (configurable)
+- **Modular architecture**: Easily extend with new featurizers, metrics, and algorithms
+- **Pluggable featurizers**: SevenNet and wACSF with extensible registry pattern
+- **CHESS Fisher-Rao metric**: robust histogram-based frame distance
+- **Frame selection**: k-center (farthest-first greedy algorithm)
+- **Analysis & visualization**: Radius convergence plots, entropy evolution
+- **Isotropy defect analysis**: geometry-only FR-local RNC covariance with CHESS vs random comparison
+- **Accelerated isotropy backends**: exact FR k-NN via torch or FAISS (exact/approx), falling back to NumPy
+- **Modern packaging**: pyproject.toml, pytest, type hints
+- **Multi-GPU support**: Accelerate SevenNet embeddings, Fisher–Rao distance metrics, and isotropy random-fold evaluation across multiple GPUs
+- **Result JSON export**: save major inputs/outputs as `report_dir/result.json` (configurable)
 
 ## Installation
 
@@ -39,7 +39,6 @@ pip install -e ".[sevennet,torch,dev]"
 
 **Optional**:
 - `torch`: For GPU acceleration (CUDA/MPS support) and Fisher-Rao / isotropy post-processing
-- `cuml` (CUDA environments): Optional exact k-NN backend for isotropy; automatically preferred when detected
 - `sevennet`: For SevenNet molecular featurizer
 - `dev`: For development (pytest, black, isort, flake8, mypy)
 

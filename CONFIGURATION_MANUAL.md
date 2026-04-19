@@ -371,10 +371,8 @@ Controls the local Fisher-Rao isotropy analysis that compares CHESS selection ag
 - Default: `2000`
 - Meaning: maximum number of frames used in FR-local isotropy computation; when the selected set exceeds this value, a random subsample of size `max_samples` is drawn before k-NN analysis to keep runtime and memory bounded. Set `max_samples: "full"` to disable this isotropy-only subsampling and use the full selected/random frame set.
 
-### Isotropy GPU backend note
-- No separate config key is required for `cuML`.
-- If CUDA + `cuML` are available, exact isotropy k-NN automatically uses `cuML`.
-- Otherwise the code falls back to torch and then NumPy.
+### Isotropy backend note
+- Exact isotropy k-NN uses torch (GPU when available) or NumPy as fallback.
 - With `multi_gpu: true`, random-baseline isotropy folds are also distributed across the visible GPUs when possible.
 
 ### `misc.isotropy.seed`

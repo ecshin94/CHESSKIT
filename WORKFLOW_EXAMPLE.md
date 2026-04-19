@@ -120,7 +120,7 @@ misc:
   result_json: result.json
 
   # Isotropy defect analysis (CHESS vs random baseline)
-  # CUDA + cuML, if available, are picked up automatically for exact FR k-NN.
+  # Exact FR k-NN uses torch (CUDA when available) or NumPy.
   isotropy:
     enabled: true
     n_neighbors: 16
