@@ -649,7 +649,6 @@ def sample(cfg: dict) -> dict:
 
     info("")
     info("Output files:")
-    info(f"  - radius data     -> {os.path.join(report_dir, 'kcenter_radius.dat')}")
     if result_json_name and str(result_json_name).strip():
         info(f"  - result JSON     -> {os.path.join(report_dir, result_json_name)}")
     info(f"  - selected indices -> {indices_path}")

@@ -48,7 +48,6 @@ def plot_radius_history(
         with open(dat_path, "w", encoding="utf-8") as f:
             for i, r in enumerate(radius_hist):
                 f.write(f"{i}\t{r:.16g}\n")
-        info(f"[out] radius data -> {dat_path}")
     except Exception as e:  # pragma: no cover
         info(f"[warn] writing radius DAT failed: {e}")
 
@@ -234,7 +233,6 @@ def plot_isotropy_cumulative_variance(
     png_path = os.path.join(report_dir, outfile)
     fig.savefig(png_path, dpi=dpi, transparent=True)
     plt.close(fig)
-    info(f"Isotropy cumulative variance plot saved: {png_path}")
 
     base, _ = os.path.splitext(outfile)
     dat_path = os.path.join(report_dir, base + ".dat")
@@ -253,7 +251,6 @@ def plot_isotropy_cumulative_variance(
             f.write("k\tchess_cumvar\tchess_std_cumvar\trandom_mean_cumvar\trandom_std_cumvar\n")
             for k, c, cs, r, s in zip(ks, chess_curve, chess_std_curve, random_mean_curve, random_std_curve):
                 f.write(f"{int(k)}\t{float(c):.10g}\t{float(cs):.10g}\t{float(r):.10g}\t{float(s):.10g}\n")
-        info(f"Isotropy cumulative variance data saved: {dat_path}")
     except Exception as e:  # pragma: no cover
         info(f"Warning: writing cumulative variance DAT failed: {e}")
 
@@ -312,7 +309,6 @@ def write_isotropy_cumulative_variance_dat(
                 for curve, std_curve in zip(rand_curves, rand_std_curves):
                     row.extend([f"{float(curve[pos]):.10g}", f"{float(std_curve[pos]):.10g}"])
                 f.write("\t".join(row) + "\n")
-        info(f"Isotropy cumulative variance data saved: {dat_path}")
     except Exception as e:  # pragma: no cover
         info(f"Warning: writing cumulative variance DAT failed: {e}")
 
