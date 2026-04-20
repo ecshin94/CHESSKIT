@@ -1185,7 +1185,7 @@ def isotropy_metrics_chess(
     max_samples_eff = _resolve_max_samples(max_samples, len(sel))
     if len(sel) > max_samples_eff:
         info(
-            f"Isotropy analysis: subsampling {max_samples_eff:,} / {len(sel):,} "
+            f"  - Subsampling {max_samples_eff:,} / {len(sel):,} "
             f"selected frames (max_samples={max_samples!r})"
         )
         rng = np.random.RandomState(42)

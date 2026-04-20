@@ -217,7 +217,7 @@ def fisherrao_knn_from_phi(
         )
         if out is not None:
             return out
-        info(f"FAISS is unavailable. Falling back from knn_mode={mode!r} to 'fast'.")
+        info(f"  - FAISS is unavailable. Falling back from knn_mode={mode!r} to 'fast'.")
         mode = "fast"
 
     device_ids = None
@@ -358,7 +358,7 @@ def auto_radius_from_nn_fisherrao(
                 f"using sample={s:,} and refs={len(refs):,} (knn_mode={mode})."
             )
             return med
-        info(f"FAISS is unavailable. Falling back from knn_mode={mode!r} to 'fast'.")
+        info(f"  - FAISS is unavailable. Falling back from knn_mode={mode!r} to 'fast'.")
         mode = "fast"
 
     use_torch = _HAS_TORCH and mode == "fast"

@@ -223,7 +223,7 @@ def sample(cfg: dict) -> dict:
             iso_max_samples_label = f"{iso_max_samples:,}"
 
         info("")
-        info("Isotropy analysis (geometry-only, FR k-NN neighborhoods):")
+        info("Isotropy analysis:")
         info(f"  - Reference neighbor count: {iso_n_neighbors}")
         info(f"  - FAISS search mode: {iso_search_mode} ({iso_knn_mode})")
         info(f"  - Torch compile: {iso_compile_torch}")
@@ -306,13 +306,11 @@ def sample(cfg: dict) -> dict:
 
         label_w = 30
 
-        info("")
-        info("Geometry-only isotropy results (RNC covariance):")
-        info(f"  - {'CHESS mean δ(geom)':<{label_w}} : {_fmt_iso_scalar(geom_chess_mean)}")
+        info(f"  - {'CHESS mean δ':<{label_w}} : {_fmt_iso_scalar(geom_chess_mean)}")
         info(f"  - {'CHESS mean effective rank':<{label_w}} : {_fmt_iso_scalar(geom_chess_erank)}")
         info(f"  - {'CHESS mean D_0.90':<{label_w}} : {_fmt_iso_scalar(geom_chess_d90)}")
         info(f"  - {'CHESS mean D_0.95':<{label_w}} : {_fmt_iso_scalar(geom_chess_d95)}")
-        info(f"  - {'Random mean δ(geom)':<{label_w}} : {_fmt_iso_mean_std(geom_rand_mean, geom_rand_std)}")
+        info(f"  - {'Random mean δ':<{label_w}} : {_fmt_iso_mean_std(geom_rand_mean, geom_rand_std)}")
         info(f"  - {'Random mean effective rank':<{label_w}} : {_fmt_iso_mean_std(geom_rand_erank_mean, geom_rand_erank_std)}")
         info(f"  - {'Random mean D_0.90':<{label_w}} : {_fmt_iso_mean_std(geom_rand_d90_mean, geom_rand_d90_std)}")
         info(f"  - {'Random mean D_0.95':<{label_w}} : {_fmt_iso_mean_std(geom_rand_d95_mean, geom_rand_d95_std)}")
@@ -421,7 +419,7 @@ def sample(cfg: dict) -> dict:
         f.write("# CHESS selected frame indices (0-based)\n")
         for idx in selected:
             f.write(f"{int(idx)}\n")
-    info(f"Selected indices written: {indices_path}")
+    # selected_indices.txt written silently (no info log)
 
     # --- Optionally write selected + remaining structures as extxyz ---
     input_path = paths.get("input")
@@ -454,7 +452,7 @@ def sample(cfg: dict) -> dict:
             io_chunk_size = 4096
 
         info("")
-        info("Structure export started")
+        info("Structure export:")
         info(f"  - Input: {input_path}")
         info(f"  - Selected output: {sel_out}")
         info(f"  - Remaining output: {rem_out}")
@@ -517,9 +515,8 @@ def sample(cfg: dict) -> dict:
             ase_write(sel_out, sel_frames, format="extxyz")
             ase_write(rem_out, rem_frames, format="extxyz")
 
-        info(f"Writing selected structures: {sel_count} frame(s) to {sel_out}")
-        info(f"Writing remaining structures: {rem_count} frame(s) to {rem_out}")
-        info("Structure export completed")
+        info(f"  - Selected : {sel_count:,} frame(s) -> {sel_out}")
+        info(f"  - Remaining: {rem_count:,} frame(s) -> {rem_out}")
         info("")
     elif output_path:
         info(
@@ -648,8 +645,13 @@ def sample(cfg: dict) -> dict:
             result_json_path = os.path.join(report_dir, result_json_name)
             with open(result_json_path, "w", encoding="utf-8") as f:
                 json.dump(_to_json_compatible(result), f, indent=2, ensure_ascii=False)
-            info(f"Sample result JSON saved: {result_json_path}")
             result["result_json_path"] = result_json_path
 
-    info(f"Total elapsed time (sample): {format_elapsed_time(result['elapsed_seconds'])}")
+    info("")
+    info("Output files:")
+    info(f"  - radius data     -> {os.path.join(report_dir, 'kcenter_radius.dat')}")
+    if result_json_name and str(result_json_name).strip():
+        info(f"  - result JSON     -> {os.path.join(report_dir, result_json_name)}")
+    info(f"  - selected indices -> {indices_path}")
+    info(f"  - elapsed time     : {format_elapsed_time(result['elapsed_seconds'])}")
     return result
