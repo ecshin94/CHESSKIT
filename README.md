@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" width="170" alt="CHESSKIT logo"/>
+  <img src="assets/logo.png" width="425" alt="CHESSKIT logo"/>
 </p>
 
 <h1 align="left">CHESSKIT</h1>
