@@ -279,7 +279,13 @@ Keys currently consumed by sample pipeline:
 - Meaning: block size for distance computation during selection
 
 ### `radius_stop`
-
+- Type: float
+- Default: `0.0`
+- Meaning: Fisher-Rao radius threshold for early termination
+- Behavior:
+  - When `k_select` is numeric: radius_stop is ignored; selection stops when k frames are selected
+  - When `k_select: all`: used as stopping criterion; selection stops when the expansion radius reaches this value
+- Note: only used when `k_select: all`; ignored for numeric k_select values
 
 ### `seed`
 - Type: int

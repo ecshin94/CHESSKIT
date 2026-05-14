@@ -254,7 +254,7 @@ result = subprocess.run(
 │   ├── isotropy_geometry_cumulative_variance.dat         ← Geometry-only cumulative-variance data
 │   ├── isotropy_geometry_cumulative_variance_random_01.png ← CHESS vs random fold 1
 │   ├── isotropy_geometry_cumulative_variance_random_02.png ← CHESS vs random fold 2
-│   ├── result.json                     ← 주요 입력/출력 요약 JSON
+│   ├── result.json                     ← Summary of key inputs/outputs in JSON
 │   ├── F_entropy_*.png          ← Force entropy plots
 │   └── F_entropy_*.txt          ← Entropy values
 └── .chess.log                   ← Optional logging
@@ -262,34 +262,59 @@ result = subprocess.run(
 
 ### Console Output Example
 
-```
-[2025-03-05 10:23:45] [main] Loaded config for fisherrao selection
-[2025-03-05 10:23:45] [build] using featurizer sevennet
+When running via Python API with the code from section 4a (Run via Python API), the console output looks like:
 
+```
 === STEP 1: Building embeddings ===
-[2025-03-05 10:23:46] [sevennet] Loading model 7net-0 on cuda
-[2025-03-05 10:23:50] [sevennet] computing embeddings | 5432 frames, 108640 atoms
-[2025-03-05 10:25:12] [build] cache written to cache/wacsf_embeddings.h5
-[2025-03-05 10:25:12] [main] Build completed in 147.6s
+Build stage started
+Input file: data/trajectory.extxyz
+Featurizer: wacsf
+Preparing wACSF descriptors for 5432 frame(s) with dim=12 and rcut=6.0 A.
+wACSF progress: 5432/5432 frame(s) processed.
+Embedding dimension resolved: 12
+Energy per atom cached for 5432/5432 frame(s).
+Cache written: cache/wacsf_embeddings.h5
+Next step: run sample mode with this cache
+Build result JSON saved: report/result.json
+Total elapsed time (build): 2m 47.23s
 
 === STEP 2: Running selection ===
-[2025-03-05 10:25:13] [pca] Kaiser | var_target=0.9 | d_in=64 → 12 components
-[2025-03-05 10:25:15] [boe] fitting codebook k=64 with partial_fit | N_atoms=108640
-[2025-03-05 10:25:18] [boe] partial_fit: 108640/108640 (100.0%)
-[2025-03-05 10:25:20] [boe] assigning atoms to codebook | batch=200000
-[2025-03-05 10:25:22] [boe] assign: 108640/108640 (100.0%) | frames_nonzero=5432/5432
-[2025-03-05 10:25:23] [chess χ2] auto radius_stop ≈ 0.00234 on sample=4096
-[2025-03-05 10:25:24] [chess χ2] k-center start | n_frames=5432 | K=128
-[2025-03-05 10:25:42] [chess χ2] iteration 1: selected 1, radius=0.0234
-[2025-03-05 10:25:43] [chess χ2] iteration 2: selected 2, radius=0.0215
-  ... (iterations continue) ...
-[2025-03-05 10:26:15] [chess χ2] iteration 128: selected 128, radius=0.0002
-[2025-03-05 10:26:16] [out] radius history -> report/radius_history.png
-[2025-03-05 10:26:17] [out] F-history (subsample) -> report/F_entropy_...png
-[2025-03-05 10:26:18] [main] Selection completed in 65.2s
+Sample stage started
+Loading cache: cache/wacsf_embeddings.h5
+Sample mode uses the existing cache and does not run a featurizer.
+Cache source: wacsf
+
+PCA (Kaiser criterion): input_dim=12 → output_dim=8 (retained variance ≈ 0.90)
+BoE codebook fitting (k=64, N_atoms=108640)
+BoE: partial_fit progress 108640/108640 (100.0%)
+BoE: assign progress 108640/108640 (100.0%)
+
+Fisher-Rao selection (k-center, k_select=128)
+  iteration 1/128: selected=1, radius=0.02341
+  iteration 2/128: selected=2, radius=0.02157
+  iteration 3/128: selected=3, radius=0.01923
+  ...
+  iteration 128/128: selected=128, radius=0.00023
+
+Generating output plots and reports:
+  → radius_history.png
+  → F_entropy_selected.png (force entropy analysis)
+  
+Isotropy defect analysis (5-fold CHESS vs random baseline)
+  fold 1/5: CHESS mean_var_defect = 0.0234
+  fold 2/5: CHESS mean_var_defect = 0.0198
+  ...
+  fold 5/5: CHESS mean_var_defect = 0.0156
+  random_baseline mean_var_defect = 0.0421 (±0.0032)
+
+Sample result JSON saved: report/result.json
+Total elapsed time (sample): 1m 05.23s
 
 Selected frame indices:
 [4231, 1523, 3421, 212, 4019, ..., 2103]
+
+First 5 selected: [4231, 1523, 3421, 212, 4019]
+Last 5 selected: [2901, 1876, 3845, 2103, 4567]
 ```
 
 ## Performance Tips

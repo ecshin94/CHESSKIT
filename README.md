@@ -4,7 +4,7 @@
 
 <h1 align="left">CHESSKIT</h1>
 
- CHESSKIT (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds toolKIT) provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories.
+ CHESSKIT (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds) provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories.
 
 ## Features
 
@@ -119,7 +119,7 @@ python -m chesskit --config sample.yaml --mode sample
 Note:
 - `.extxyz` files are excluded from version control by default (`.gitignore`), so users can keep large private datasets locally or in Drive.
 
-### 3. Use in Python
+## Use in Python
 
 ```python
 from chess.pipelines import build, sample
@@ -169,7 +169,7 @@ For the full list of configuration keys actually used by the current code, see [
 | `chess` | `metric` | sample | currently `fisherrao` only |
 | `chess` | `k_select` | sample | selected frame count or `all` |
 | `chess` | `k_boe` | sample | BoE codebook size |
-| `chess` | `radius_stop` | sample | manual radius or auto when `<= 0` |
+| `chess` | `radius_stop` | sample | finite radius threshold (when k_select: all) |
 
 ## Multi-GPU Acceleration
 

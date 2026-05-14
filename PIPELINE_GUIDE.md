@@ -185,7 +185,7 @@ chess:
   sample_frames: 4096
   batch_ref: 1024
   block_size: 200000
-  radius_stop: -1.0
+  radius_stop: 0.05
   seed: 42
 ```
 
@@ -244,8 +244,9 @@ This expands to all available frames in the current cache.
 #### `radius_stop`
 
 Behavior:
-- `radius_stop <= 0`: compute auto radius from nearest-neighbor Fisher-Rao distance
-- `radius_stop > 0`: use the provided radius directly
+- When `k_select` is numeric (int): `radius_stop` is ignored; selection stops when k frames are selected
+- When `k_select: all`: `radius_stop > 0` sets a finite radius threshold; selection stops when this radius is reached
+- Default: `0.0` (ignored when k_select is numeric)
 
 ## GPU Behavior
 
