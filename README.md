@@ -1,9 +1,10 @@
-<h1>
-  <img src="assets/logo.png" width="170" align="left" style="margin-right:12px"/>
-  CHESS Toolkit
-</h1>
+<p align="center">
+  <img src="assets/logo.png" width="170" alt="CHESSKIT logo"/>
+</p>
 
- CHESS (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds) toolkit provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories. 
+<h1 align="center">CHESSKIT</h1>
+
+ CHESS (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds) toolKIT provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories. 
 
 ## Features
 
