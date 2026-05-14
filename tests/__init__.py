@@ -1,3 +1,3 @@
-"""Test package for CHESS selection toolkit."""
+"""Test package for CHESS selection toolkit (chesskit)."""
 
 __all__ = []

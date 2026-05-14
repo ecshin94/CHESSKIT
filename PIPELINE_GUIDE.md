@@ -50,12 +50,12 @@ Current implementation entry point:
 CLI examples:
 
 ```bash
-python -m chess --preset sevennet-build > config_build_sevennet.yaml
-python -m chess --preset wacsf-build > config_build_wacsf.yaml
-python -m chess --preset chess-sample > config_sample.yaml
+python -m chesskit --preset sevennet-build > config_build_sevennet.yaml
+python -m chesskit --preset wacsf-build > config_build_wacsf.yaml
+python -m chesskit --preset chess-sample > config_sample.yaml
 
-python -m chess --config config_build_wacsf.yaml --mode build
-python -m chess --config config_sample.yaml --mode sample
+python -m chesskit --config config_build_wacsf.yaml --mode build
+python -m chesskit --config config_sample.yaml --mode sample
 ```
 
 Python API examples:
@@ -180,15 +180,12 @@ chess:
   metric: fisherrao
   k_select: 128
   k_boe: 64
-  norm: raw
   boe_batch_size: 50000
   assign_batch: 200000
-  fr_eps: 1.0e-12
   sample_frames: 4096
   batch_ref: 1024
   block_size: 200000
   radius_stop: -1.0
-  improve_patience: 10
   seed: 42
 ```
 
@@ -250,10 +247,6 @@ Behavior:
 - `radius_stop <= 0`: compute auto radius from nearest-neighbor Fisher-Rao distance
 - `radius_stop > 0`: use the provided radius directly
 
-#### `improve_patience`
-
-Passed through to the Fisher-Rao k-center selection routine.
-
 ## GPU Behavior
 
 ### Build Stage
@@ -311,7 +304,6 @@ Current behavior:
 
 Prefer these canonical names:
 - `k_boe` instead of `codebook`
-- `norm` instead of `boe_norm`
 
 ### 4. Assuming all documented algorithms are currently wired to CLI
 

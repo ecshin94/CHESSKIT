@@ -219,14 +219,9 @@ paths:
 chess:
     metric: fisherrao                # current sample mode metric
     k_boe: 64                        # number of BoE codebook centroids
-    norm: raw                        # histogram normalization: raw | l1
     block_size: 200000               # block size for distance calculations
-    radius_stop: -1.0                # >0 uses fixed radius; <=0 enables auto-radius
-    improve_patience: 10             # early-stop patience for radius stagnation
-    k_select: 128                    # selected frame count (int or "all")
-    fr_eps: 1.0e-12                  # Fisher-Rao epsilon for numerical stability
-    sample_frames: 4096              # sampling size for auto-radius estimation
-    batch_ref: 1024                  # reference pool size for NN radius estimation
+    radius_stop: 0.05                # finite stop radius; ignored when k_select is a number
+    # k_select: all                  # optional; default is "all" when omitted
     boe_batch_size: 50000            # MiniBatchKMeans fit batch
     assign_batch: 200000             # atom assignment batch size
     seed: 42
@@ -326,7 +321,7 @@ def validate_mode_config(cfg: Dict[str, Any]) -> None:
         if "chess" not in cfg or not isinstance(cfg.get("chess"), dict):
             raise ValueError(
                 "mode=sample requires 'chess' section. "
-                "Generate a template with: python -m chess --preset chess-sample > config_sample.yaml"
+                "Generate a template with: python -m chesskit --preset chess-sample > config_sample.yaml"
             )
 
         if "featurizer" in cfg:

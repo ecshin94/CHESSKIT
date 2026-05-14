@@ -142,6 +142,34 @@ def test_sample_k_select_all(tmp_path):
     assert len(res["selected_frames"]) == n_frames
 
 
+def test_sample_numeric_k_select_overrides_radius_stop(tmp_path):
+    """When k_select is numeric, radius_stop should not cause early stop."""
+    import h5py
+    cache = tmp_path / "cache_k_priority.h5"
+    n_frames = 8
+    atoms_per_frame = 3
+    n_atoms = n_frames * atoms_per_frame
+    E = np.random.randn(n_atoms, 4).astype(np.float32)
+    F = np.random.randn(n_atoms, 3).astype(np.float32)
+    fc = np.array([atoms_per_frame] * n_frames, dtype=np.int64)
+    with h5py.File(cache, "w") as h5:
+        h5.create_dataset("E", data=E)
+        h5.create_dataset("F", data=F)
+        h5.create_dataset("frame_counts", data=fc)
+        h5.attrs["meta"] = "{}"
+    cfg = {
+        "paths": {"cache": str(cache)},
+        "chess": {
+            "k_select": 4,
+            "k_boe": 3,
+            "radius_stop": 1e9,
+        },
+    }
+    from chess.pipelines import sample
+    res = sample(cfg)
+    assert len(res["selected_frames"]) == 4
+
+
 def test_sample_unsupported_metric_raises(tmp_path):
     """sample() should fail clearly for unsupported metric tokens."""
     import h5py

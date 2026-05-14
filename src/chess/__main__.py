@@ -1,12 +1,12 @@
 """
-Command-line interface entry point for CHESS selection toolkit.
+Command-line interface entry point for CHESS selection toolkit (chesskit).
 
 This module enables execution via:
-    python -m chess --config config.yaml
-    python -m chess --preset build
+    python -m chesskit --config config.yaml
+    python -m chesskit --preset build
 
 When installed as a package, can also be called via:
-    chess --config config.yaml
+    chesskit --config config.yaml
 """
 
 import sys

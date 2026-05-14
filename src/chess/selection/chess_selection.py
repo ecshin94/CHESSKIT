@@ -24,7 +24,6 @@ def chess_kcenter_fisherrao(
     fr_eps: float = 1e-12,
     seed: int = 0,
     radius_stop: float = 0.0,
-    improve_patience: int = 10,
     log_step_pct: int = 10,
     multi_gpu: bool = False,
     gpu_ids=None,
@@ -125,11 +124,9 @@ def chess_kcenter_fisherrao(
             info(f"  - Target K: {K_select:,}")
             info(f"  - Seed index: {seed_idx:,}")
             info(f"  - Radius stop: {fmt_float(radius_stop)}")
-            info(f"  - Patience: {improve_patience}")
             info(f"  - Device: {n_gpus} GPU(s)")
 
             TOL = 1e-15
-            no_improve = 0
             last_bin_print = -1
             while len(selected) < K_select:
                 # Find global argmax
@@ -177,20 +174,10 @@ def chess_kcenter_fisherrao(
                     cur_min = cur_med = cur_max = -float("inf")
 
                 radius_hist.append(radius)
-                if radius >= last_radius - 1e-15:
-                    no_improve += 1
-                else:
-                    no_improve = 0
                 last_radius = radius
 
                 if radius_stop > 0.0 and radius <= radius_stop:
                     info(f"  - radius_stop reached at step {len(selected):,} (radius={fmt_float(radius)})")
-                    break
-                if no_improve >= improve_patience:
-                    info(
-                        f"  - patience exhausted at step {len(selected):,} "
-                        f"(stagnation={fmt_count(no_improve, improve_patience)})"
-                    )
                     break
 
                 pct = 100.0 * len(selected) / K_select
@@ -199,8 +186,7 @@ def chess_kcenter_fisherrao(
                     info(
                         f"  - Progress: {fmt_progress(len(selected), K_select, pct)} | "
                         f"picked={global_idx:>{idx_width},d} | radius={fmt_float(radius, width=8)} | "
-                        f"min/med/max m(i)={fmt_float(cur_min, width=8)}/{fmt_float(cur_med, width=8)}/{fmt_float(cur_max, width=8)} | "
-                        f"stagnation={fmt_count(no_improve, improve_patience)}"
+                        f"min/med/max m(i)={fmt_float(cur_min, width=8)}/{fmt_float(cur_med, width=8)}/{fmt_float(cur_max, width=8)}"
                     )
                     last_bin_print = bin_idx
 
@@ -233,11 +219,9 @@ def chess_kcenter_fisherrao(
             info(f"  - Seed index: {seed_idx:,}")
             info(f"  - Block size: {block_size:,}")
             info(f"  - Radius stop: {fmt_float(radius_stop)}")
-            info(f"  - Patience: {improve_patience}")
             info(f"  - Device: {device}")
 
             TOL = 1e-15
-            no_improve = 0
             last_bin_print = -1
             while len(selected) < K_select:
                 next_idx = int(torch.argmax(min_dist).item())
@@ -270,20 +254,10 @@ def chess_kcenter_fisherrao(
                     cur_min = cur_med = cur_max = -float("inf")
 
                 radius_hist.append(radius)
-                if radius >= last_radius - 1e-15:
-                    no_improve += 1
-                else:
-                    no_improve = 0
                 last_radius = radius
 
                 if radius_stop > 0.0 and radius <= radius_stop:
                     info(f"  - radius_stop reached at step {len(selected):,} (radius={fmt_float(radius)})")
-                    break
-                if no_improve >= improve_patience:
-                    info(
-                        f"  - patience exhausted at step {len(selected):,} "
-                        f"(stagnation={fmt_count(no_improve, improve_patience)})"
-                    )
                     break
 
                 pct = 100.0 * len(selected) / K_select
@@ -292,8 +266,7 @@ def chess_kcenter_fisherrao(
                     info(
                         f"  - Progress: {fmt_progress(len(selected), K_select, pct)} | "
                         f"picked={next_idx:>{idx_width},d} | radius={fmt_float(radius, width=8)} | "
-                        f"min/med/max m(i)={fmt_float(cur_min, width=8)}/{fmt_float(cur_med, width=8)}/{fmt_float(cur_max, width=8)} | "
-                        f"stagnation={fmt_count(no_improve, improve_patience)}"
+                        f"min/med/max m(i)={fmt_float(cur_min, width=8)}/{fmt_float(cur_med, width=8)}/{fmt_float(cur_max, width=8)}"
                     )
                     last_bin_print = bin_idx
 
@@ -322,11 +295,9 @@ def chess_kcenter_fisherrao(
         info(f"  - Seed index: {seed_idx:,}")
         info(f"  - Block size: {block_size:,}")
         info(f"  - Radius stop: {fmt_float(radius_stop)}")
-        info(f"  - Patience: {improve_patience}")
         info("  - Device: NumPy")
 
         TOL = 1e-15
-        no_improve = 0
         last_bin_print = -1
         while len(selected) < K_select:
             next_idx = int(np.argmax(min_dist))
@@ -355,20 +326,10 @@ def chess_kcenter_fisherrao(
             cur_max = float(np.max(finite_md)) if finite_md.size else -np.inf
 
             radius_hist.append(radius)
-            if radius >= last_radius - 1e-15:
-                no_improve += 1
-            else:
-                no_improve = 0
             last_radius = radius
 
             if radius_stop > 0.0 and radius <= radius_stop:
                 info(f"  - radius_stop reached at step {len(selected):,} (radius={fmt_float(radius)})")
-                break
-            if no_improve >= improve_patience:
-                info(
-                    f"  - patience exhausted at step {len(selected):,} "
-                    f"(stagnation={fmt_count(no_improve, improve_patience)})"
-                )
                 break
 
             pct = 100.0 * len(selected) / K_select
@@ -377,8 +338,7 @@ def chess_kcenter_fisherrao(
                 info(
                     f"  - Progress: {fmt_progress(len(selected), K_select, pct)} | "
                     f"picked={next_idx:>{idx_width},d} | radius={fmt_float(radius, width=8)} | "
-                    f"min/med/max m(i)={fmt_float(cur_min, width=8)}/{fmt_float(cur_med, width=8)}/{fmt_float(cur_max, width=8)} | "
-                    f"stagnation={fmt_count(no_improve, improve_patience)}"
+                    f"min/med/max m(i)={fmt_float(cur_min, width=8)}/{fmt_float(cur_med, width=8)}/{fmt_float(cur_max, width=8)}"
                 )
                 last_bin_print = bin_idx
 

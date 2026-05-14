@@ -94,9 +94,9 @@ def _faiss_knn_ip(
     if n <= 1:
         return np.empty((n, 0), dtype=np.int64), np.empty((n, 0), dtype=np.float64)
 
-    if mode == "faiss-exact":
+    if mode == "exact":
         index = faiss.IndexFlatIP(X.shape[1])
-    elif mode == "faiss-approx":
+    elif mode == "approx":
         nlist = int(faiss_nlist) if faiss_nlist is not None else max(16, min(4096, int(np.sqrt(n))))
         quantizer = faiss.IndexFlatIP(X.shape[1])
         index = faiss.IndexIVFFlat(quantizer, X.shape[1], nlist, faiss.METRIC_INNER_PRODUCT)
@@ -153,9 +153,9 @@ def _faiss_query_ref_ip(
     if n_ref == 0:
         return np.empty((Q.shape[0], 0), dtype=np.int64), np.empty((Q.shape[0], 0), dtype=np.float64)
 
-    if mode == "faiss-exact":
+    if mode == "exact":
         index = faiss.IndexFlatIP(R.shape[1])
-    elif mode == "faiss-approx":
+    elif mode == "approx":
         nlist = int(faiss_nlist) if faiss_nlist is not None else max(16, min(4096, int(np.sqrt(n_ref))))
         quantizer = faiss.IndexFlatIP(R.shape[1])
         index = faiss.IndexIVFFlat(quantizer, R.shape[1], nlist, faiss.METRIC_INNER_PRODUCT)
@@ -199,7 +199,7 @@ def fisherrao_knn_from_phi(
         )
 
     mode = str(knn_mode).strip().lower()
-    allowed_modes = {"fast", "exact", "faiss-exact", "faiss-approx"}
+    allowed_modes = {"fast", "exact", "approx"}
     if mode not in allowed_modes:
         raise ValueError(
             f"knn_mode must be one of {sorted(allowed_modes)}, got {knn_mode!r}"
@@ -207,7 +207,7 @@ def fisherrao_knn_from_phi(
 
     k_eff = max(1, min(int(n_neighbors), n - 1))
 
-    if mode in {"faiss-exact", "faiss-approx"}:
+    if mode in {"exact", "approx"}:
         out = _faiss_knn_ip(
             Phi,
             k_eff=k_eff,
@@ -337,7 +337,7 @@ def auto_radius_from_nn_fisherrao(
     refs = rng.choice(n, size=min(n, int(batch_ref)), replace=False)
 
     mode = str(knn_mode).strip().lower()
-    if mode in {"faiss-exact", "faiss-approx"}:
+    if mode in {"exact", "approx"}:
         Phi = prepare_fisherrao_phi_np(H_boe_all, fr_eps)
         A = Phi[probes]
         R = Phi[refs]

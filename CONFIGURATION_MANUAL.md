@@ -23,9 +23,9 @@ Available presets:
 Generate them with:
 
 ```bash
-python -m chess --preset sevennet-build > config_build_sevennet.yaml
-python -m chess --preset wacsf-build > config_build_wacsf.yaml
-python -m chess --preset chess-sample > config_sample.yaml
+python -m chesskit --preset sevennet-build > config_build_sevennet.yaml
+python -m chesskit --preset wacsf-build > config_build_wacsf.yaml
+python -m chesskit --preset chess-sample > config_sample.yaml
 ```
 
 ## Top-Level Keys
@@ -263,17 +263,6 @@ Keys currently consumed by sample pipeline:
 - Default: `200000`
 - Meaning: atom-to-codebook assignment batch size
 
-### `norm`
-- Type: string
-- Default: `raw`
-- Allowed values used in docs/code: `raw`, `l1`
-- Meaning: histogram normalization mode
-
-### `fr_eps`
-- Type: float
-- Default: `1.0e-12`
-- Meaning: Fisher-Rao numerical stability epsilon
-
 ### `sample_frames`
 - Type: int
 - Default: `4096`
@@ -290,14 +279,7 @@ Keys currently consumed by sample pipeline:
 - Meaning: block size for distance computation during selection
 
 ### `radius_stop`
-- Type: float
-- Default: `-1.0`
-- Meaning: if `<= 0`, auto-estimate radius; if `> 0`, use given value directly
 
-### `improve_patience`
-- Type: int
-- Default: `10`
-- Meaning: early-stop patience for coverage radius improvement
 
 ### `seed`
 - Type: int
@@ -420,8 +402,6 @@ paths:
 chess:
   k_select: 128
   k_boe: 64
-  norm: raw
-  fr_eps: 1.0e-12
   sample_frames: 4096
   batch_ref: 1024
   block_size: 200000

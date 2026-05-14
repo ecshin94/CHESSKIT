@@ -99,12 +99,6 @@ chess:
   # Batch size for cluster assignment
   assign_batch: 200000
   
-  # Histogram normalization: "raw" or "l1"
-  norm: "raw"
-
-  # Fisher-Rao specific
-  fr_eps: 1.0e-12        # Regularization for sqrt
-  
   # k-Center algorithm parameters
   block_size: 200000      # Block size for distance computation
   
@@ -135,9 +129,9 @@ misc:
 ### 0. Generate templates quickly
 
 ```bash
-python -m chess --preset sevennet-build > config_build_sevennet.yaml
-python -m chess --preset wacsf-build > config_build_wacsf.yaml
-python -m chess --preset chess-sample > config_sample_chess.yaml
+python -m chesskit --preset sevennet-build > config_build_sevennet.yaml
+python -m chesskit --preset wacsf-build > config_build_wacsf.yaml
+python -m chesskit --preset chess-sample > config_sample_chess.yaml
 ```
 
 ### 1. Install the package
@@ -215,13 +209,13 @@ print(f"Last 5 selected: {selected_indices[-5:]}")
 
 ```bash
 # Build embeddings
-python -m chess --config config_build_wacsf.yaml --mode build
+python -m chesskit --config config_build_wacsf.yaml --mode build
 
 # Run selection
-python -m chess --config config_sample_chess.yaml --mode sample
+python -m chesskit --config config_sample_chess.yaml --mode sample
 
 # Show help
-python -m chess --help
+python -m chesskit --help
 ```
 
 ### 4c. Run both via Python subprocess
@@ -282,7 +276,7 @@ result = subprocess.run(
 [2025-03-05 10:25:13] [pca] Kaiser | var_target=0.9 | d_in=64 → 12 components
 [2025-03-05 10:25:15] [boe] fitting codebook k=64 with partial_fit | N_atoms=108640
 [2025-03-05 10:25:18] [boe] partial_fit: 108640/108640 (100.0%)
-[2025-03-05 10:25:20] [boe] assigning atoms to codebook | batch=200000 | norm=raw
+[2025-03-05 10:25:20] [boe] assigning atoms to codebook | batch=200000
 [2025-03-05 10:25:22] [boe] assign: 108640/108640 (100.0%) | frames_nonzero=5432/5432
 [2025-03-05 10:25:23] [chess χ2] auto radius_stop ≈ 0.00234 on sample=4096
 [2025-03-05 10:25:24] [chess χ2] k-center start | n_frames=5432 | K=128

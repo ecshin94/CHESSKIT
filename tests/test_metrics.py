@@ -40,6 +40,6 @@ def test_auto_radius_faiss_mode_falls_back_without_faiss(monkeypatch):
         sample_frames=6,
         batch_ref=6,
         seed=2,
-        knn_mode="faiss-approx",
+        knn_mode="approx",
     )
     assert isinstance(r, float)

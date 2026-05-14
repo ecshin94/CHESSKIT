@@ -1,25 +1,40 @@
-paths:
-  input: data/trajectory.extxyz
-  cache: cache/all_embeddings.h5
-  report_dir: report
-
 mode: build
 
+paths:
+  # Input structure file (ASE-readable, e.g., .extxyz)
+  input: ./YOUR_DATASET.extxyz
+  # HDF5 cache path used again in sample config
+  cache: cache/YOUR_DATASET.h5
+  # Output directory for report and plots
+  report_dir: report
+
 featurizer:
+  # Feature extractor: sevennet | wacsf
   name: sevennet
   config:
+    # SevenNet model id (you can specify directory of .pt file or use built-in model names)
     model: "7net-0"
+    # Device: auto | cpu | cuda | mps
     device: "auto"
+    # Model modality override, null to use default
     modality: null
+    # Optional SevenNet backend flags: true | false
     enable_cueq: false
-    enable_flash: false
+    enable_flash: true
     enable_oeq: false
+    # Neighbor cutoff radius (angstrom)
     cutoff: 6.0
+    # Featurization batch size
     batch_size: 32
+    # Multi-GPU usage: true | false
     multi_gpu: false
+    # GPU ids when multi_gpu=true, null uses all visible GPUs
     gpu_ids: null
 
 misc:
+  # Global random seed
   seed: 42
+  # Save plots: true | false
   plot_graphs: true
+  # JSON report filename under paths.report_dir, null disables
   result_json: result.json

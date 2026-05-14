@@ -56,7 +56,7 @@ Repository = "https://github.com/username/chess-toolkit.git"
 Issues = "https://github.com/username/chess-toolkit/issues"
 
 [project.scripts]
-chess = "chess.cli:main"
+chesskit = "chess.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

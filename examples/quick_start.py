@@ -1,7 +1,7 @@
 """Quick start example: basic usage of CHESS selection."""
 
 # Example 1: Generate a preset config
-# $ python -m chess --preset build > config_build.yaml
+# $ python -m chesskit --preset build > config_build.yaml
 
 # Example 2: Load and use featurizer directly
 from chess.featurizers import FeaturizerRegistry
@@ -27,4 +27,4 @@ try:
     cfg = load_config("config_build.yaml")
     info(f"Loaded config with mode: {cfg.get('mode')}")
 except FileNotFoundError:
-    info("Config file not found (create with: python -m chess --preset build)")
+    info("Config file not found (create with: python -m chesskit --preset build)")

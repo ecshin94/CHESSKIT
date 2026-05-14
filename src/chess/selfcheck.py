@@ -3,9 +3,9 @@
 This module provides a tiny end-to-end smoke test (build + sample) that can be
 run from CLI:
 
-    chess --quickcheck cpu
-    chess --quickcheck gpu
-    chess --quickcheck both
+    chesskit --quickcheck cpu
+    chesskit --quickcheck gpu
+    chesskit --quickcheck both
 
 The tests are generated in a temporary file and executed via pytest to keep the
 check lightweight and independent from repository test files.
@@ -86,12 +86,9 @@ def _run_pipeline_smoke(device: str, tmp_path):
         "chess": {
             "metric": "fisherrao",
             "k_boe": 4,
-            "norm": "raw",
             "block_size": 4096,
             "radius_stop": -1.0,
-            "improve_patience": 2,
             "k_select": 2,
-            "fr_eps": 1e-12,
             "seed": 0,
             "sample_frames": 256,
             "batch_ref": 128,

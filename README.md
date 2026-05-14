@@ -1,6 +1,6 @@
 <h1>
   <img src="assets/logo.png" width="170" align="left" style="margin-right:12px"/>
-  CHESS toolkit
+  CHESS Toolkit
 </h1>
 
  CHESS (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds) toolkit provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories. 
@@ -10,7 +10,6 @@
 - **Modular architecture**: Easily extend with new featurizers, metrics, and algorithms
 - **Pluggable featurizers**: SevenNet and wACSF with extensible registry pattern
 - **Frame selection**: k-center (farthest-first greedy algorithm)
-- **Multi-GPU support**: Accelerate SevenNet embeddings, Fisher–Rao distance metrics
 
 ## Installation
 
@@ -40,10 +39,10 @@ pip install -e ".[sevennet,torch,dev]"
 
 ```bash
 # Build template (wACSF)
-python -m chess --preset wacsf-build > config_build_wacsf.yaml
+python -m chesskit --preset wacsf-build > config_build_wacsf.yaml
 
 # Sample template (CHESS/Fisher-Rao)
-python -m chess --preset chess-sample > config_sample.yaml
+python -m chesskit --preset chess-sample > config_sample.yaml
 
 # Edit config_sample.yaml so paths.cache matches the cache written in build
 # Example: cache/wacsf_embeddings.h5 or cache/all_embeddings.h5
@@ -53,24 +52,71 @@ python -m chess --preset chess-sample > config_sample.yaml
 
 ```bash
 # Step 1: Build embeddings cache from extxyz (one-time)
-python -m chess --config config_build_wacsf.yaml --mode build
+python -m chesskit --config config_build_wacsf.yaml --mode build
 
 # Step 2: Sample frames from cache (fast)
-python -m chess --config config_sample.yaml --mode sample
+python -m chesskit --config config_sample.yaml --mode sample
 ```
 
 ### 2.5 Quick sanity check (pytest-based)
 
 ```bash
 # Fast end-to-end smoke check on tiny synthetic data
-python -m chess --quickcheck cpu
+python -m chesskit --quickcheck cpu
 
 # Run GPU smoke check (skips automatically if CUDA is unavailable)
-python -m chess --quickcheck gpu
+python -m chesskit --quickcheck gpu
 
 # Run both CPU + GPU checks
-python -m chess --quickcheck both
+python -m chesskit --quickcheck both
 ```
+
+## Run on Google Colab with Your Own Dataset
+
+Large trajectory files (for example, `.extxyz`) are intentionally not included in this repository.
+Use your own file in Colab, and set the filename in the provided templates under `examples/`.
+
+### 1. Prepare files in Google Drive
+
+In Colab, mount Drive and move to your working folder. Use the notebook template:
+- `examples/colab_chess_workflow.ipynb`
+
+Put these files in the same folder (or let the notebook copy them automatically):
+- your dataset (for example, `my_train.extxyz`)
+- `examples/config_build_sevennet.yaml`
+- `examples/config_sample_chess.yaml`
+
+YAML roles:
+- `examples/config_*.yaml`: shared templates for local CLI and Colab workflows.
+- `examples/colab_chess_workflow.ipynb`: Colab notebook that can generate runtime `build.yaml` and `sample.yaml` from the templates above.
+
+### 2. Update dataset-related paths in YAML
+
+Edit both YAML files so the dataset/cache names match your file.
+
+In `build.yaml` (generated from `config_build_sevennet.yaml`):
+- `paths.input`: `./my_train.extxyz`
+- `paths.cache`: `cache/my_train.h5`
+
+In `sample.yaml` (generated from `config_sample_chess.yaml`):
+- `paths.cache`: `cache/my_train.h5`
+- `paths.input` is optional (set it only when you also want selected/remaining `.extxyz` export)
+
+### 3. Run build and sample
+
+```bash
+python -m chesskit --config build.yaml --mode build
+python -m chesskit --config sample.yaml --mode sample
+```
+
+### 4. Outputs
+
+- Build cache: `cache/my_train.h5`
+- Selection report: `report/result.json`, `report/selected_indices.txt`
+- Optional structure export (if `paths.input` is set): selected/remaining `.extxyz`
+
+Note:
+- `.extxyz` files are excluded from version control by default (`.gitignore`), so users can keep large private datasets locally or in Drive.
 
 ### 3. Use in Python
 
@@ -122,10 +168,7 @@ For the full list of configuration keys actually used by the current code, see [
 | `chess` | `metric` | sample | currently `fisherrao` only |
 | `chess` | `k_select` | sample | selected frame count or `all` |
 | `chess` | `k_boe` | sample | BoE codebook size |
-| `chess` | `norm` | sample | histogram normalization |
-| `chess` | `fr_eps` | sample | Fisher-Rao numerical stability |
 | `chess` | `radius_stop` | sample | manual radius or auto when `<= 0` |
-| `chess` | `improve_patience` | sample | early stop patience |
 
 ## Multi-GPU Acceleration
 

@@ -1,15 +1,15 @@
 """
-Command-line interface for CHESS selection toolkit.
+Command-line interface for CHESS selection toolkit (chesskit).
 
 Supported usage:
-    python -m chess --config config.yaml
-    python -m chess --config config.yaml --mode sample
-    python -m chess --preset wacsf-build > config_build_wacsf.yaml
-    python -m chess --preset chess-sample > config_sample.yaml
-    python -m chess --quickcheck cpu
-    python -m chess --quickcheck both
-    chess --config config.yaml  (after pip install)
-    chess --version
+    python -m chesskit --config config.yaml
+    python -m chesskit --config config.yaml --mode sample
+    python -m chesskit --preset wacsf-build > config_build_wacsf.yaml
+    python -m chesskit --preset chess-sample > config_sample.yaml
+    python -m chesskit --quickcheck cpu
+    python -m chesskit --quickcheck both
+    chesskit --config config.yaml  (after pip install)
+    chesskit --version
 """
 
 import argparse
@@ -29,24 +29,24 @@ def main() -> int:
         Exit code (0 for success, 1 for error)
     """
     parser = argparse.ArgumentParser(
-        prog="chess",
+        prog="chesskit",
         description="CHESS Frame Selection Toolkit",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
     # Generate templates
-    python -m chess --preset wacsf-build > config_build_wacsf.yaml
-    python -m chess --preset sevennet-build > config_build_sevennet.yaml
-    python -m chess --preset chess-sample > config_sample.yaml
+    python -m chesskit --preset wacsf-build > config_build_wacsf.yaml
+    python -m chesskit --preset sevennet-build > config_build_sevennet.yaml
+    python -m chesskit --preset chess-sample > config_sample.yaml
 
     # Run build stage (creates paths.cache)
-    python -m chess --config config_build_wacsf.yaml --mode build
+    python -m chesskit --config config_build_wacsf.yaml --mode build
 
     # Run sample stage (reads paths.cache)
-    python -m chess --config config_sample.yaml --mode sample
+    python -m chesskit --config config_sample.yaml --mode sample
 
     # Let config decide mode
-    python -m chess --config config.yaml
+    python -m chesskit --config config.yaml
         """,
     )
     

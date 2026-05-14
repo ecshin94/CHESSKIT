@@ -285,7 +285,7 @@ def _pick_devices(multi_gpu: bool = False, gpu_ids=None):
         Using device: cuda, GPUs: [0, 1]
     """
     if not multi_gpu:
-        # Single-device mode (legacy behavior)
+        # Single-device mode
         return _pick_device(), None
     
     # Multi-GPU mode

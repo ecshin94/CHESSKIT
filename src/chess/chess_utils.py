@@ -54,7 +54,6 @@ def build_frame_boe_hist(
     frame_counts: List[int],
     kmeans,
     assign_batch: int = 200000,
-    norm: str = "raw",
     log_step_pct: int = 10,
     return_labels: bool = False,
 ):
@@ -75,7 +74,6 @@ def build_frame_boe_hist(
     info("BoE atom assignment:")
     info(f"  - N atoms: {N:,}")
     info(f"  - Batch size: {assign_batch:,}")
-    info(f"  - Normalization: {norm}")
     frames_idx = np.repeat(np.arange(n_frames, dtype=np.int64), frame_counts)
 
     last_bin = -1
@@ -94,10 +92,6 @@ def build_frame_boe_hist(
                 f"frames_nonzero={fmt_count(filled, n_frames)}"
             )
             last_bin = bin_idx
-
-    if norm == "l1":
-        s = H.sum(axis=1, keepdims=True)
-        H = H / (s + 1e-12)
 
     H_out = H.astype(np.float32, copy=False)
     if labels_all is not None:

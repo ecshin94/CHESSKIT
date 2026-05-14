@@ -1,41 +1,53 @@
-# Sample-stage config: reads an existing HDF5 cache from build mode.
-# IMPORTANT: change paths.cache to match your build output.
-# - SevenNet build default: cache/all_embeddings.h5
-# - wACSF build default:    cache/wacsf_embeddings.h5
-
-paths:
-  cache: cache/embeddings.h5
-  report_dir: report
-
+# Sample stage reads an existing HDF5 cache from build mode.
+# paths.cache must match the cache path produced by build mode.
 mode: sample
 
+paths:
+  # Input cache from build stage
+  cache: cache/YOUR_DATASET.h5
+  # Output directory for report and plots
+  report_dir: report
+
 chess:
+  # Metric, currently fisherrao only
   metric: fisherrao
+  # Number of BoE codebook clusters
   k_boe: 64
-  norm: raw
+  # Distance compute block size
   block_size: 200000
-  radius_stop: -1.0
-  improve_patience: 10
-  k_select: 128
-  fr_eps: 1.0e-12
-  sample_frames: 4096
-  batch_ref: 1024
+  # If k_select is set, it takes priority and radius_stop is ignored.
+  # Stop radius (finite value). Used when k_select is omitted or set to "all".
+  radius_stop: 0.001
+  # MiniBatchKMeans batch size
   boe_batch_size: 50000
+  # Atom-to-codebook assignment batch size
   assign_batch: 200000
+  # Random seed for sampling
   seed: 42
 
 misc:
+  # Global random seed
   seed: 42
+  # Save plots: true | false
   plot_graphs: true
-  result_json: result.json       # saved under paths.report_dir; set null to disable
+  # JSON report filename under paths.report_dir, null disables
+  result_json: result.json
 
-  # Geometry-only isotropy analysis: compare CHESS vs random baseline
+  # Geometry-only isotropy analysis (CHESS vs random)
   isotropy:
-    enabled: true
-    n_neighbors: 16             # fixed FR k-NN neighborhood size
+    # Enable isotropy analysis: true | false
+    enabled: false
+    # Fisher-Rao k-NN neighborhood size
+    n_neighbors: 16
+    # Number of random baseline folds
     n_folds: 5
-    search_mode: exact          # exact | approx
-    faiss_nlist: 512            # used for approx mode
-    faiss_nprobe: 32            # used for approx mode
-    max_samples: 2000           # or "full" to use all selected/random frames
+    # Nearest-neighbor mode: exact | approx
+    search_mode: exact
+    # FAISS IVF nlist (used when search_mode=approx)
+    faiss_nlist: 512
+    # FAISS IVF nprobe (used when search_mode=approx)
+    faiss_nprobe: 32
+    # Max isotropy samples, int or "full"
+    max_samples: 2000
+    # Random seed for isotropy folds
     seed: 42

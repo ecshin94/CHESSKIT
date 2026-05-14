@@ -21,12 +21,9 @@ from ..core import (
     fmt_float,
     print_runtime_resources,
     format_elapsed_time,
-    _HAS_TORCH,
-    _pick_device,
 )
 from ..transforms import kaiser_pca
 from ..metrics import (
-    auto_radius_from_nn_fisherrao,
     isotropy_metrics_chess,
     isotropy_metrics_random_kfold,
 )
@@ -43,6 +40,8 @@ from ..chess_utils import fit_boe_codebook, build_frame_boe_hist
 
 # this function implements much of the "sample" logic from earlier script,
 # but it's kept concise for clarity and reuse in CLI/tests.
+
+_FR_EPS = 1e-12
 
 
 def _to_json_compatible(value):
@@ -91,7 +90,7 @@ def sample(cfg: dict) -> dict:
     if chess_cfg is None:
         raise ValueError(
             "'chess' section is required in config for sample stage. "
-            "Generate a template with: python -m chess --preset chess-sample > config.yaml"
+            "Generate a template with: python -m chesskit --preset chess-sample > config.yaml"
         )
 
     misc_cfg = cfg.get("misc", {})
@@ -108,13 +107,7 @@ def sample(cfg: dict) -> dict:
         )
 
     k_boe = chess_cfg.get("k_boe", 32)
-    norm = chess_cfg.get("norm", "raw")
-    radius_stop_cfg = float(chess_cfg.get("radius_stop", -1.0))
-    sampling_backend = "exact"
-    if _HAS_TORCH and str(_pick_device()).lower() != "cpu":
-        sampling_backend = "fast"
-    improve_patience = int(chess_cfg.get("improve_patience", 10))
-
+    radius_stop_cfg = float(chess_cfg.get("radius_stop", 0.0))
     with h5py.File(cache_path, "r") as h5:
         E = h5["E"][:]
         F = h5["F"][:]
@@ -131,7 +124,7 @@ def sample(cfg: dict) -> dict:
     report_dir = abs_path(paths.get("report_dir", "./report"))
     ensure_dir(report_dir)
 
-    k_select_raw = chess_cfg.get("k_select", 64)
+    k_select_raw = chess_cfg.get("k_select", "all")
 
     # Perform PCA on embeddings
     Z_atoms, pca_scaler, pca_obj, _ = kaiser_pca(E)
@@ -152,12 +145,12 @@ def sample(cfg: dict) -> dict:
         frame_counts,
         kmeans,
         assign_batch=int(chess_cfg.get("assign_batch", 200000)),
-        norm=norm,
         return_labels=False,
     )
 
     n_frames = H_boe.shape[0]
-    if isinstance(k_select_raw, str) and k_select_raw.strip().lower() == "all":
+    k_select_is_all = isinstance(k_select_raw, str) and k_select_raw.strip().lower() == "all"
+    if k_select_is_all:
         K_select = n_frames
     else:
         K_select = int(k_select_raw)
@@ -165,21 +158,13 @@ def sample(cfg: dict) -> dict:
     if K_select <= 0:
         raise ValueError(f"chess.k_select must be positive, got {k_select_raw!r}")
 
-    # Estimate radius and run Fisher-Rao selection
-    fr_eps = float(chess_cfg.get("fr_eps", 1e-12))
-    radius_stop = radius_stop_cfg
-    if radius_stop <= 0.0:
-        info(f"Auto-radius backend: {sampling_backend}")
-        radius_stop = auto_radius_from_nn_fisherrao(
-            H_boe,
-            fr_eps=fr_eps,
-            sample_frames=int(chess_cfg.get("sample_frames", 4096)),
-            batch_ref=int(chess_cfg.get("batch_ref", 1024)),
-            seed=seed,
-            multi_gpu=multi_gpu,
-            gpu_ids=gpu_ids,
-            knn_mode=sampling_backend,
-        )
+    # Run Fisher-Rao selection
+    fr_eps = _FR_EPS
+    if k_select_is_all:
+        radius_stop = radius_stop_cfg
+    else:
+        # Numeric k_select takes priority by design.
+        radius_stop = 0.0
 
     selected, radius_hist = chess_kcenter_fisherrao(
         H_boe,
@@ -188,7 +173,6 @@ def sample(cfg: dict) -> dict:
         fr_eps=fr_eps,
         seed=seed,
         radius_stop=radius_stop,
-        improve_patience=improve_patience,
         multi_gpu=multi_gpu,
         gpu_ids=gpu_ids,
     )
@@ -198,12 +182,10 @@ def sample(cfg: dict) -> dict:
         iso_n_neighbors = int(iso_cfg.get("n_neighbors", 16))
         iso_n_folds = int(iso_cfg.get("n_folds", 5))
         iso_search_mode_raw = str(iso_cfg.get("search_mode", "exact")).strip().lower()
-        if iso_search_mode_raw in {"exact", "faiss-exact"}:
+        if iso_search_mode_raw == "exact":
             iso_search_mode = "exact"
-            iso_knn_mode = "faiss-exact"
-        elif iso_search_mode_raw in {"approx", "faiss-approx"}:
+        elif iso_search_mode_raw == "approx":
             iso_search_mode = "approx"
-            iso_knn_mode = "faiss-approx"
         else:
             raise ValueError(
                 "misc.isotropy.search_mode must be 'exact' or 'approx' "
@@ -225,7 +207,7 @@ def sample(cfg: dict) -> dict:
         info("")
         info("Isotropy analysis:")
         info(f"  - Reference neighbor count: {iso_n_neighbors}")
-        info(f"  - FAISS search mode: {iso_search_mode} ({iso_knn_mode})")
+        info(f"  - Search mode: {iso_search_mode}")
         info(f"  - Torch compile: {iso_compile_torch}")
         info(f"  - Random baseline folds: {iso_n_folds}")
         info(f"  - Torch chunk size: {iso_chunk_size}")
@@ -241,7 +223,7 @@ def sample(cfg: dict) -> dict:
             max_samples=iso_max_samples,
             multi_gpu=multi_gpu,
             gpu_ids=gpu_ids,
-            knn_mode=iso_knn_mode,
+            knn_mode=iso_search_mode,
             chunk_size=iso_chunk_size,
             compile_torch=iso_compile_torch,
             faiss_nlist=iso_faiss_nlist,
@@ -260,7 +242,7 @@ def sample(cfg: dict) -> dict:
             max_samples=iso_max_samples,
             multi_gpu=multi_gpu,
             gpu_ids=gpu_ids,
-            knn_mode=iso_knn_mode,
+            knn_mode=iso_search_mode,
             chunk_size=iso_chunk_size,
             compile_torch=iso_compile_torch,
             faiss_nlist=iso_faiss_nlist,
