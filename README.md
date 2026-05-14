@@ -4,7 +4,7 @@
 
 <h1 align="left">CHESSKIT</h1>
 
- CHESSKIT (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds) provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories.
+ CHESSKIT (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds toolKIT) provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories.
 
 ## Features
 
