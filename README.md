@@ -17,8 +17,8 @@
 ### From source (development)
 
 ```bash
-git clone https://github.com/ecshin94/CHESSKIT.git
-cd CHESSKIT
+git clone https://github.com/ecshin94/CHESS-toolkit.git
+cd CHESS-toolkit
 
 # Install in editable mode with optional dependencies
 pip install -e ".[sevennet,torch,dev]"
@@ -223,7 +223,7 @@ If you encounter GPU memory issues:
 ## Project Structure
 
 ```
-CHESSKIT/
+CHESS-toolkit/
 ├── src/chess/                    # Main package
 │   ├── featurizers/              # Pluggable feature extractors
 │   ├── transforms/               # Data transformation (PCA, pooling)
@@ -362,5 +362,5 @@ Contributions welcome! Please:
 
 ## Contact
 
-- Issues: [GitHub Issues](https://github.com/ecshin94/CHESSKIT/issues)
-- Discussions: [GitHub Discussions](https://github.com/ecshin94/CHESSKIT/discussions)
+- Issues: [GitHub Issues](https://github.com/ecshin94/CHESS-toolkit/issues)
+- Discussions: [GitHub Discussions](https://github.com/ecshin94/CHESS-toolkit/discussions)
