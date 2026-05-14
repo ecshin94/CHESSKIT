@@ -4,7 +4,7 @@
 
 <h1 align="center">CHESSKIT</h1>
 
- CHESS (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds) toolKIT provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories. 
+ CHESSKIT (Covering Histogram-based atomic Environments through Sampling on Statistical manifolds) provides a modern, modular Python implementation for information-geometric sampling of atomistic data based on the compositional structure of local atomic environments in molecular dynamics trajectories.
 
 ## Features
 
@@ -17,8 +17,8 @@
 ### From source (development)
 
 ```bash
-git clone https://github.com/username/chess-toolkit.git
-cd chess-toolkit
+git clone https://github.com/ecshin94/CHESSKIT.git
+cd CHESSKIT
 
 # Install in editable mode with optional dependencies
 pip install -e ".[sevennet,torch,dev]"
@@ -223,7 +223,7 @@ If you encounter GPU memory issues:
 ## Project Structure
 
 ```
-chess-toolkit/
+CHESSKIT/
 ├── src/chess/                    # Main package
 │   ├── featurizers/              # Pluggable feature extractors
 │   ├── transforms/               # Data transformation (PCA, pooling)
@@ -362,5 +362,5 @@ Contributions welcome! Please:
 
 ## Contact
 
-- Issues: [GitHub Issues](https://github.com/username/chess-toolkit/issues)
-- Discussions: [GitHub Discussions](https://github.com/username/chess-toolkit/discussions)
+- Issues: [GitHub Issues](https://github.com/ecshin94/CHESSKIT/issues)
+- Discussions: [GitHub Discussions](https://github.com/ecshin94/CHESSKIT/discussions)
