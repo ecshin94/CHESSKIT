@@ -128,7 +128,7 @@ python -m chesskit --config sample.yaml --mode sample
 ### 4. Outputs
 
 - Build cache: `cache/my_train.h5`
-- Selection report: `report/result.json`, `report/selected_indices.txt`
+- Selection report: `report/result.json` (includes selected frame indices)
 - Optional structure export (if `paths.input` is set): selected/remaining `.extxyz`
 
 Note:

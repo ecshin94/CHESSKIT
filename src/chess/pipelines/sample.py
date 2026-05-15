@@ -251,13 +251,7 @@ def sample(cfg: dict) -> dict:
         info(f"  - {'Random effective rank':<{label_w}} : {_fmt_iso_mean_std(geom_rand_erank_mean, geom_rand_erank_std)}")
         info("")
 
-    # --- Always save selected frame indices ---
-    indices_path = os.path.join(report_dir, "selected_indices.txt")
-    with open(indices_path, "w", encoding="utf-8") as f:
-        f.write("# CHESS selected frame indices (0-based)\n")
-        for idx in selected:
-            f.write(f"{int(idx)}\n")
-    # selected_indices.txt written silently (no info log)
+    # Selected frame indices are included in result.json (no separate file needed)
 
     # --- Optionally write selected + remaining structures as extxyz ---
     input_path = paths.get("input")
@@ -436,7 +430,6 @@ def sample(cfg: dict) -> dict:
         "selected_frames": selected,
         "radius_history": radius_hist,
         "report_dir": report_dir,
-        "indices_path": indices_path,
     }
     if iso_enabled and len(selected) >= 3:
         result["isotropy"] = {
@@ -470,6 +463,5 @@ def sample(cfg: dict) -> dict:
     info("Output files:")
     if result_json_name and str(result_json_name).strip():
         info(f"  - result JSON     -> {os.path.join(report_dir, result_json_name)}")
-    info(f"  - selected indices -> {indices_path}")
     info(f"  - elapsed time     : {format_elapsed_time(result['elapsed_seconds'])}")
     return result
