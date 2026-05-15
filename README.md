@@ -353,11 +353,16 @@ pytest tests/unit/test_core.py -v
 
 ## Citation
 
+If you use CHESSKIT in your research, please cite:
+
 ```bibtex
-@article{your-paper,
-  title={...},
-  author={...},
-  year={...},
+@article{shin2026chess,
+  title={Information-Geometric Conditioning of Atomistic Datasets for Efficient Learning},
+  author={Shin, Eui-Cheol and Jeon, Sang Ho and Nayir, Nadire},
+  year={2026},
+  doi={10.26434/chemrxiv.15003351/v2},
+  url={https://doi.org/10.26434/chemrxiv.15003351/v2},
+  publisher={ChemRxiv}
 }
 ```
 
