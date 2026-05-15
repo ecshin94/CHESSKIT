@@ -120,8 +120,6 @@ misc:
     n_neighbors: 16
     n_folds: 5
     search_mode: exact
-    faiss_nlist: 512
-    faiss_nprobe: 32
     max_samples: 2000   # or "full" to use the full selected/random subset
     seed: 42
 ```

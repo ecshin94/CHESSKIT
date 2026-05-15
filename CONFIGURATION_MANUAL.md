@@ -332,17 +332,7 @@ Controls the local Fisher-Rao isotropy analysis that compares CHESS selection ag
 - Type: string
 - Default: `exact`
 - Allowed: `exact`, `approx`
-- Meaning: FAISS neighborhood search mode
-
-### `misc.isotropy.faiss_nlist`
-- Type: int
-- Default: `512`
-- Meaning: IVF list count when `search_mode: approx`
-
-### `misc.isotropy.faiss_nprobe`
-- Type: int
-- Default: `32`
-- Meaning: IVF probe count when `search_mode: approx`
+- Meaning: k-NN search strategy (exact = brute-force guaranteed correct; approx = fast heuristic)
 
 ### `misc.isotropy.chunk_size`
 - Type: int
@@ -424,8 +414,6 @@ misc:
     n_neighbors: 16
     n_folds: 5
     search_mode: exact
-    faiss_nlist: 512
-    faiss_nprobe: 32
     max_samples: 2000
     seed: 42
 ```

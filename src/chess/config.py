@@ -235,9 +235,7 @@ misc:
         enabled: true                  # enable isotropy defect computation
         n_neighbors: 16                # FR k-NN neighborhood size
         n_folds: 5                     # random baseline folds
-        search_mode: exact             # exact | approx
-        faiss_nlist: 512               # used when search_mode=approx
-        faiss_nprobe: 32               # used when search_mode=approx
+        search_mode: exact             # exact (brute-force) | approx (fast)
         max_samples: 2000              # int or "full"
         seed: 42                       # random baseline seed
 """,

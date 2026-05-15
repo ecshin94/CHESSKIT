@@ -45,10 +45,6 @@ misc:
     n_folds: 5
     # Nearest-neighbor mode: exact | approx
     search_mode: exact
-    # FAISS IVF nlist (used when search_mode=approx)
-    faiss_nlist: 512
-    # FAISS IVF nprobe (used when search_mode=approx)
-    faiss_nprobe: 32
     # Max isotropy samples, int or "full"
     max_samples: 2000
     # Random seed for isotropy folds

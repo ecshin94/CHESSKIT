@@ -212,16 +212,14 @@ misc:
     enabled: true
     n_neighbors: 16
     n_folds: 5
-    search_mode: exact  # FAISS exact | approx
-    faiss_nlist: 512    # used when search_mode: approx
-    faiss_nprobe: 32    # used when search_mode: approx
+    search_mode: exact  # exact (brute-force) | approx (fast heuristic)
     max_samples: 2000   # or "full" to use the full selected/random subset
     seed: 42
 ```
 
 Backend behavior:
-- `search_mode: exact` uses FAISS exact (`IndexFlatIP`) FR neighbor search.
-- `search_mode: approx` uses FAISS IVF approximate search with `faiss_nlist/faiss_nprobe`.
+- `search_mode: exact` performs brute-force k-NN search (guaranteed correct).
+- `search_mode: approx` uses a fast heuristic k-NN search (approximate, may miss neighbors).
 - Random baseline folds can also be spread across multiple GPUs when `multi_gpu: true` is enabled.
 
 Implementation:
