@@ -328,12 +328,6 @@ Controls the local Fisher-Rao isotropy analysis that compares CHESS selection ag
 - Default: `5`
 - Meaning: number of random-sampling folds for baseline comparison
 
-### `misc.isotropy.search_mode`
-- Type: string
-- Default: `exact`
-- Allowed: `exact`, `approx`
-- Meaning: k-NN search strategy (exact = brute-force guaranteed correct; approx = fast heuristic)
-
 ### `misc.isotropy.chunk_size`
 - Type: int
 - Default: `4096`
@@ -350,7 +344,7 @@ Controls the local Fisher-Rao isotropy analysis that compares CHESS selection ag
 - Meaning: maximum number of frames used in FR-local isotropy computation; when the selected set exceeds this value, a random subsample of size `max_samples` is drawn before k-NN analysis to keep runtime and memory bounded. Set `max_samples: "full"` to disable this isotropy-only subsampling and use the full selected/random frame set.
 
 ### Isotropy backend note
-- Exact isotropy k-NN uses torch (GPU when available) or NumPy as fallback.
+- Isotropy k-NN uses a fixed fast heuristic path (`approx`), backed by torch (GPU when available) or NumPy as fallback.
 - With `multi_gpu: true`, random-baseline isotropy folds are also distributed across the visible GPUs when possible.
 
 ### `misc.isotropy.seed`
@@ -413,7 +407,6 @@ misc:
     enabled: true
     n_neighbors: 16
     n_folds: 5
-    search_mode: exact
     max_samples: 2000
     seed: 42
 ```

@@ -212,14 +212,13 @@ misc:
     enabled: true
     n_neighbors: 16
     n_folds: 5
-    search_mode: exact  # exact (brute-force) | approx (fast heuristic)
     max_samples: 2000   # or "full" to use the full selected/random subset
     seed: 42
 ```
 
 Backend behavior:
-- `search_mode: exact` performs brute-force k-NN search (guaranteed correct).
-- `search_mode: approx` uses a fast heuristic k-NN search (approximate, may miss neighbors).
+- Isotropy k-NN uses a fixed fast heuristic path (`approx`, internally mapped to fast mode).
+- With torch/CUDA, this uses accelerated top-k search; otherwise it falls back to NumPy.
 - Random baseline folds can also be spread across multiple GPUs when `multi_gpu: true` is enabled.
 
 Implementation:

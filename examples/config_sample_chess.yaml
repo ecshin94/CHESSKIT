@@ -43,8 +43,6 @@ misc:
     n_neighbors: 16
     # Number of random baseline folds
     n_folds: 5
-    # Nearest-neighbor mode: exact | approx
-    search_mode: exact
     # Max isotropy samples, int or "full"
     max_samples: 2000
     # Random seed for isotropy folds

@@ -181,16 +181,8 @@ def sample(cfg: dict) -> dict:
     if iso_enabled and len(selected) >= 3:
         iso_n_neighbors = int(iso_cfg.get("n_neighbors", 16))
         iso_n_folds = int(iso_cfg.get("n_folds", 5))
-        iso_search_mode_raw = str(iso_cfg.get("search_mode", "exact")).strip().lower()
-        if iso_search_mode_raw == "exact":
-            iso_search_mode = "exact"
-        elif iso_search_mode_raw == "approx":
-            iso_search_mode = "approx"
-        else:
-            raise ValueError(
-                "misc.isotropy.search_mode must be 'exact' or 'approx' "
-                f"(got {iso_search_mode_raw!r})."
-            )
+        # Fixed isotropy k-NN mode: use the fast heuristic path.
+        iso_knn_mode = "approx"
         iso_chunk_size = int(iso_cfg.get("chunk_size", 4096))
         iso_compile_torch = bool(iso_cfg.get("compile_torch", True))
         iso_seed = int(iso_cfg.get("seed", seed))
@@ -205,7 +197,7 @@ def sample(cfg: dict) -> dict:
         info("")
         info("Isotropy analysis:")
         info(f"  - Reference neighbor count: {iso_n_neighbors}")
-        info(f"  - Search mode: {iso_search_mode}")
+        info(f"  - Search mode: {iso_knn_mode} (fixed)")
         info(f"  - Torch compile: {iso_compile_torch}")
         info(f"  - Random baseline folds: {iso_n_folds}")
         info(f"  - Torch chunk size: {iso_chunk_size}")
@@ -221,7 +213,7 @@ def sample(cfg: dict) -> dict:
             max_samples=iso_max_samples,
             multi_gpu=multi_gpu,
             gpu_ids=gpu_ids,
-            knn_mode=iso_search_mode,
+            knn_mode=iso_knn_mode,
             chunk_size=iso_chunk_size,
             compile_torch=iso_compile_torch,
         )
@@ -238,7 +230,7 @@ def sample(cfg: dict) -> dict:
             max_samples=iso_max_samples,
             multi_gpu=multi_gpu,
             gpu_ids=gpu_ids,
-            knn_mode=iso_search_mode,
+            knn_mode=iso_knn_mode,
             chunk_size=iso_chunk_size,
             compile_torch=iso_compile_torch,
         )
