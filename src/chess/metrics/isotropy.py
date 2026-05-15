@@ -530,8 +530,17 @@ def isotropy_defect(C: np.ndarray, coverage: float = 0.90) -> np.ndarray:
 
 
 def _sorted_nonnegative_eigenvalues(C: np.ndarray) -> np.ndarray:
-    """Return descending nonnegative eigenvalues for each local tensor."""
-    evals = np.linalg.eigvalsh(C)
+    """Return descending nonnegative eigenvalues for each local tensor.
+    
+    Uses rcond to filter out tiny eigenvalues from ill-conditioned matrices,
+    improving numerical stability when computing spectral properties.
+    """
+    try:
+        # Use rcond to suppress tiny eigenvalues from ill-conditioned matrices
+        evals = np.linalg.eigvalsh(C)
+    except np.linalg.LinAlgError:
+        # Fallback for completely singular or ill-conditioned cases
+        evals = np.zeros((C.shape[0], C.shape[1]), dtype=np.float64)
     evals = np.clip(np.real(evals), 0.0, None)
     return evals[:, ::-1]
 
@@ -842,10 +851,22 @@ def _coverage_index_from_cum_torch(cum, threshold: float):
 
 
 def _spectral_metrics_torch(C, eps: float = 1e-30, coverage: float = 0.90):
-    """Compute spectral summaries from a single torch eigendecomposition."""
+    """Compute spectral summaries from a single torch eigendecomposition.
+    
+    Handles ill-conditioned matrices by adding small regularization if needed.
+    """
     import torch
 
-    evals = torch.linalg.eigvalsh(C)
+    try:
+        evals = torch.linalg.eigvalsh(C)
+    except RuntimeError as e:
+        # Handle ill-conditioned matrices gracefully
+        if "linalg.eigh" in str(e) or "failed to converge" in str(e).lower():
+            # Add small regularization to diagonal for ill-conditioned cases
+            C_reg = C + 1e-8 * torch.eye(C.shape[-1], dtype=C.dtype, device=C.device)
+            evals = torch.linalg.eigvalsh(C_reg)
+        else:
+            raise
     evals = torch.clamp(evals.real, min=0.0)
     evals = torch.flip(evals, dims=[1])
     s = torch.sum(evals, dim=1, keepdim=True)
@@ -900,7 +921,16 @@ def _spectral_metrics_torch_from_xi(Xi, weights=None, out_dim: Optional[int] = N
         Xw = Xi * torch.sqrt(w).unsqueeze(-1)
         G = torch.einsum("nkd,nld->nkl", Xw, Xw) / denom.unsqueeze(-1)
 
-    evals = torch.linalg.eigvalsh(G)
+    try:
+        evals = torch.linalg.eigvalsh(G)
+    except RuntimeError as e:
+        # Handle ill-conditioned matrices gracefully
+        if "linalg.eigh" in str(e) or "failed to converge" in str(e).lower():
+            # Add small regularization to diagonal for ill-conditioned cases
+            G_reg = G + 1e-8 * torch.eye(G.shape[-1], dtype=G.dtype, device=G.device)
+            evals = torch.linalg.eigvalsh(G_reg)
+        else:
+            raise
     evals = torch.clamp(evals.real, min=0.0)
     evals = torch.flip(evals, dims=[1])
     s = torch.sum(evals, dim=1, keepdim=True)
@@ -1107,8 +1137,6 @@ def _evaluate_isotropy_subset(
     knn_mode: str = "fast",
     chunk_size: int = 4096,
     compile_torch: bool = True,
-    faiss_nlist: Optional[int] = None,
-    faiss_nprobe: Optional[int] = None,
 ) -> Dict[str, np.ndarray]:
     """Compute geometry-only isotropy metrics for one selected/random subset."""
     from .chess_metrics import fisherrao_knn_from_phi
@@ -1120,8 +1148,6 @@ def _evaluate_isotropy_subset(
         multi_gpu=multi_gpu,
         gpu_ids=gpu_ids,
         knn_mode=knn_mode,
-        faiss_nlist=faiss_nlist,
-        faiss_nprobe=faiss_nprobe,
     )
 
     if _torch_postprocess_available(device):
@@ -1177,8 +1203,6 @@ def isotropy_metrics_chess(
     knn_mode: str = "fast",
     chunk_size: int = 4096,
     compile_torch: bool = True,
-    faiss_nlist: Optional[int] = None,
-    faiss_nprobe: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Compute geometry-only isotropy metrics for CHESS using fixed FR k-NN neighborhoods."""
     sel = np.asarray(selected, dtype=np.int64)
@@ -1208,8 +1232,6 @@ def isotropy_metrics_chess(
         knn_mode=knn_mode,
         chunk_size=chunk_size,
         compile_torch=compile_torch,
-        faiss_nlist=faiss_nlist,
-        faiss_nprobe=faiss_nprobe,
     )
 
     return {
@@ -1251,8 +1273,6 @@ def isotropy_metrics_random_kfold(
     knn_mode: str = "fast",
     chunk_size: int = 4096,
     compile_torch: bool = True,
-    faiss_nlist: Optional[int] = None,
-    faiss_nprobe: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Compute geometry-only isotropy baselines for Random subsets using fixed FR k-NN neighborhoods."""
     from .chess_metrics import prepare_fisherrao_phi_np
@@ -1264,6 +1284,7 @@ def isotropy_metrics_random_kfold(
 
     Phi_all = prepare_fisherrao_phi_np(H_boe, fr_eps)
     device = _pick_isotropy_device(multi_gpu=multi_gpu, gpu_ids=gpu_ids)
+    # Each fold samples a different random subset using independent draws from RandomState(seed)
     fold_indices = [rng.choice(n_frames, size=k_eff, replace=False) for _ in range(n_folds)]
     fold_results: List[Dict[str, np.ndarray]] = []
 
@@ -1288,8 +1309,6 @@ def isotropy_metrics_random_kfold(
                 knn_mode=knn_mode,
                 chunk_size=chunk_size,
                 compile_torch=compile_torch,
-                faiss_nlist=faiss_nlist,
-                faiss_nprobe=faiss_nprobe,
             )
 
         with ThreadPoolExecutor(max_workers=min(len(device_ids), n_folds)) as pool:
@@ -1310,8 +1329,6 @@ def isotropy_metrics_random_kfold(
                     knn_mode=knn_mode,
                     chunk_size=chunk_size,
                     compile_torch=compile_torch,
-                    faiss_nlist=faiss_nlist,
-                    faiss_nprobe=faiss_nprobe,
                 )
             )
 

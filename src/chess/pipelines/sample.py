@@ -193,8 +193,6 @@ def sample(cfg: dict) -> dict:
             )
         iso_chunk_size = int(iso_cfg.get("chunk_size", 4096))
         iso_compile_torch = bool(iso_cfg.get("compile_torch", True))
-        iso_faiss_nlist = iso_cfg.get("faiss_nlist", None)
-        iso_faiss_nprobe = iso_cfg.get("faiss_nprobe", None)
         iso_seed = int(iso_cfg.get("seed", seed))
         iso_max_samples_raw = iso_cfg.get("max_samples", 2000)
         if isinstance(iso_max_samples_raw, str) and iso_max_samples_raw.strip().lower() in {"full", "all"}:
@@ -226,8 +224,6 @@ def sample(cfg: dict) -> dict:
             knn_mode=iso_search_mode,
             chunk_size=iso_chunk_size,
             compile_torch=iso_compile_torch,
-            faiss_nlist=iso_faiss_nlist,
-            faiss_nprobe=iso_faiss_nprobe,
         )
 
         iso_random = isotropy_metrics_random_kfold(
@@ -245,8 +241,6 @@ def sample(cfg: dict) -> dict:
             knn_mode=iso_search_mode,
             chunk_size=iso_chunk_size,
             compile_torch=iso_compile_torch,
-            faiss_nlist=iso_faiss_nlist,
-            faiss_nprobe=iso_faiss_nprobe,
         )
 
         geom_chess_mean = iso_chess["geometry_mean"]
