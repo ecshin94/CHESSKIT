@@ -440,53 +440,55 @@ def sample(cfg: dict) -> dict:
         info(f"  - Remaining output: {rem_out}")
         info(f"  - I/O chunk size: {io_chunk_size}")
 
-        def _flush_chunk(path: str, chunk: List, already_written: bool) -> bool:
+        def _flush_chunk(file_obj, chunk: List) -> int:
             if not chunk:
-                return already_written
-            ase_write(path, chunk, format="extxyz", append=already_written)
+                return 0
+            n_chunk = len(chunk)
+            ase_write(file_obj, chunk, format="extxyz")
             chunk.clear()
-            return True
+            return n_chunk
 
         sel_set = set(int(i) for i in selected)
         sel_count = 0
         rem_count = 0
-
-        # Ensure append mode starts from clean files.
-        for out_path in (sel_out, rem_out):
-            if os.path.exists(out_path):
-                os.remove(out_path)
 
         use_streaming = os.path.splitext(input_path)[1].lower() not in {".json", ".jsonl"}
 
         if use_streaming:
             sel_chunk: List = []
             rem_chunk: List = []
-            sel_written = False
-            rem_written = False
+            # Keep file handles open and stream-write chunks.
+            # This is more robust than repeated filename append calls on some network/FUSE mounts.
+            with open(sel_out, "w", encoding="utf-8") as sel_fh, open(
+                rem_out, "w", encoding="utf-8"
+            ) as rem_fh:
+                for i, atoms in enumerate(ase_iread(input_path, index=":")):
+                    if i in sel_set:
+                        sel_chunk.append(atoms)
+                        sel_count += 1
+                    else:
+                        rem_chunk.append(atoms)
+                        rem_count += 1
 
-            for i, atoms in enumerate(ase_iread(input_path, index=":")):
-                if i in sel_set:
-                    sel_chunk.append(atoms)
-                    sel_count += 1
-                else:
-                    rem_chunk.append(atoms)
-                    rem_count += 1
+                    if len(sel_chunk) >= io_chunk_size:
+                        _flush_chunk(sel_fh, sel_chunk)
+                    if len(rem_chunk) >= io_chunk_size:
+                        _flush_chunk(rem_fh, rem_chunk)
 
-                if len(sel_chunk) >= io_chunk_size:
-                    sel_written = _flush_chunk(sel_out, sel_chunk, sel_written)
-                if len(rem_chunk) >= io_chunk_size:
-                    rem_written = _flush_chunk(rem_out, rem_chunk, rem_written)
+                _flush_chunk(sel_fh, sel_chunk)
+                _flush_chunk(rem_fh, rem_chunk)
+                sel_fh.flush()
+                rem_fh.flush()
 
-            sel_written = _flush_chunk(sel_out, sel_chunk, sel_written)
-            rem_written = _flush_chunk(rem_out, rem_chunk, rem_written)
-
-            # Keep empty outputs explicit for downstream tooling expectations.
-            if not sel_written:
-                with open(sel_out, "w", encoding="utf-8"):
-                    pass
-            if not rem_written:
-                with open(rem_out, "w", encoding="utf-8"):
-                    pass
+            # Defensive validation so logs cannot claim export success while files are missing.
+            if sel_count > 0 and (not os.path.exists(sel_out) or os.path.getsize(sel_out) == 0):
+                raise RuntimeError(
+                    f"Selected export appears empty or missing despite {sel_count} selected frame(s): {sel_out}"
+                )
+            if rem_count > 0 and (not os.path.exists(rem_out) or os.path.getsize(rem_out) == 0):
+                raise RuntimeError(
+                    f"Remaining export appears empty or missing despite {rem_count} remaining frame(s): {rem_out}"
+                )
         else:
             info("Input format requires fallback in-memory export path (.json/.jsonl).")
             all_frames = _read_frames(input_path, ase_read)

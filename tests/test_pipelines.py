@@ -191,3 +191,55 @@ def test_sample_unsupported_metric_raises(tmp_path):
         pass
 
 
+def test_sample_writes_selected_and_remaining_extxyz(tmp_path):
+    """sample() should write both selected.extxyz and remaining.extxyz when paths.input is set."""
+    pytest = __import__("pytest")
+    pytest.importorskip("ase")
+    import h5py
+    from ase import Atoms
+    from ase.io import write as ase_write, iread as ase_iread
+
+    input_xyz = tmp_path / "toy.extxyz"
+    cache = tmp_path / "cache.h5"
+    report_dir = tmp_path / "report"
+
+    frames = [
+        Atoms("H2", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.74]]),
+        Atoms("H2", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.76]]),
+        Atoms("H2", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.78]]),
+        Atoms("H2", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.80]]),
+    ]
+    ase_write(str(input_xyz), frames, format="extxyz")
+
+    n_atoms = len(frames) * 2
+    with h5py.File(cache, "w") as h5:
+        h5.create_dataset("E", data=np.random.randn(n_atoms, 4).astype(np.float32))
+        h5.create_dataset("F", data=np.random.randn(n_atoms, 3).astype(np.float32))
+        h5.create_dataset("frame_counts", data=np.array([2, 2, 2, 2], dtype=np.int64))
+        h5.attrs["meta"] = "{}"
+
+    cfg = {
+        "paths": {
+            "cache": str(cache),
+            "input": str(input_xyz),
+            "report_dir": str(report_dir),
+        },
+        "chess": {"k_select": 2, "k_boe": 2, "seed": 0},
+        "misc": {"plot_graphs": False, "io_chunk_size": 1},
+    }
+
+    from chess.pipelines import sample
+
+    res = sample(cfg)
+    selected_out = report_dir / "selected.extxyz"
+    remaining_out = report_dir / "remaining.extxyz"
+
+    assert selected_out.exists()
+    assert remaining_out.exists()
+
+    n_selected_file = sum(1 for _ in ase_iread(str(selected_out), index=":"))
+    n_remaining_file = sum(1 for _ in ase_iread(str(remaining_out), index=":"))
+    assert n_selected_file == len(res["selected_frames"])
+    assert n_remaining_file == len(frames) - len(res["selected_frames"])
+
+
