@@ -56,7 +56,6 @@ def print_chess_banner() -> None:
     print(_CHESS_ASCII_ART)
     info("")
     info(f"Version: {__version__}")
-    info("Citation: Shin, Jeon, Nayir (2026) https://doi.org/10.26434/chemrxiv.15003351/v2")
     info("")
     info("Covering Histogram-based atomic Environments through Sampling on Statistical manifolds")
 
