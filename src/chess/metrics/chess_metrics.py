@@ -63,116 +63,6 @@ def _torch_device_ready(device: str) -> bool:
     return dev == "cpu"
 
 
-def _faiss_available() -> bool:
-    """Return True when FAISS can be imported."""
-    try:
-        import faiss  # noqa: F401
-
-        return True
-    except Exception:
-        return False
-
-
-def _faiss_knn_ip(
-    Phi: np.ndarray,
-    k_eff: int,
-    mode: str,
-    faiss_nlist: Optional[int] = None,
-    faiss_nprobe: Optional[int] = None,
-) -> Optional[Tuple[np.ndarray, np.ndarray]]:
-    """FAISS inner-product top-k search on FR sphere embeddings.
-
-    Returns ``None`` when FAISS is unavailable so callers can fall back.
-    """
-    if not _faiss_available():
-        return None
-
-    import faiss
-
-    X = np.ascontiguousarray(Phi.astype(np.float32, copy=False))
-    n = int(X.shape[0])
-    if n <= 1:
-        return np.empty((n, 0), dtype=np.int64), np.empty((n, 0), dtype=np.float64)
-
-    if mode == "exact":
-        index = faiss.IndexFlatIP(X.shape[1])
-    elif mode == "approx":
-        nlist = int(faiss_nlist) if faiss_nlist is not None else max(16, min(4096, int(np.sqrt(n))))
-        quantizer = faiss.IndexFlatIP(X.shape[1])
-        index = faiss.IndexIVFFlat(quantizer, X.shape[1], nlist, faiss.METRIC_INNER_PRODUCT)
-        if not index.is_trained:
-            train_size = min(n, max(10 * nlist, 4096))
-            train_idx = np.random.RandomState(0).choice(n, size=train_size, replace=False)
-            index.train(X[train_idx])
-        index.nprobe = int(faiss_nprobe) if faiss_nprobe is not None else max(4, min(nlist, 32))
-    else:
-        raise ValueError(f"Unsupported FAISS knn mode: {mode!r}")
-
-    index.add(X)
-    k_search = min(n, int(k_eff) + 1)
-    sims, inds = index.search(X, k_search)
-
-    nn_idx = np.empty((n, k_eff), dtype=np.int64)
-    nn_dist = np.empty((n, k_eff), dtype=np.float64)
-    all_rows = np.arange(n, dtype=np.int64)
-    for i in range(n):
-        ids = inds[i]
-        vals = sims[i]
-        mask = ids != all_rows[i]
-        ids = ids[mask]
-        vals = vals[mask]
-        if ids.size < k_eff:
-            pad = k_eff - ids.size
-            ids = np.pad(ids, (0, pad), constant_values=i)
-            vals = np.pad(vals, (0, pad), constant_values=0.0)
-        ids = ids[:k_eff]
-        vals = vals[:k_eff]
-        vals = np.clip(vals, 0.0, 1.0)
-        nn_idx[i] = ids.astype(np.int64, copy=False)
-        nn_dist[i] = np.arccos(vals).astype(np.float64, copy=False)
-    return nn_idx, nn_dist
-
-
-def _faiss_query_ref_ip(
-    query: np.ndarray,
-    ref: np.ndarray,
-    k_eff: int,
-    mode: str,
-    faiss_nlist: Optional[int] = None,
-    faiss_nprobe: Optional[int] = None,
-) -> Optional[Tuple[np.ndarray, np.ndarray]]:
-    """FAISS top-k inner-product search from query set to reference set."""
-    if not _faiss_available():
-        return None
-
-    import faiss
-
-    Q = np.ascontiguousarray(query.astype(np.float32, copy=False))
-    R = np.ascontiguousarray(ref.astype(np.float32, copy=False))
-    n_ref = int(R.shape[0])
-    if n_ref == 0:
-        return np.empty((Q.shape[0], 0), dtype=np.int64), np.empty((Q.shape[0], 0), dtype=np.float64)
-
-    if mode == "exact":
-        index = faiss.IndexFlatIP(R.shape[1])
-    elif mode == "approx":
-        nlist = int(faiss_nlist) if faiss_nlist is not None else max(16, min(4096, int(np.sqrt(n_ref))))
-        quantizer = faiss.IndexFlatIP(R.shape[1])
-        index = faiss.IndexIVFFlat(quantizer, R.shape[1], nlist, faiss.METRIC_INNER_PRODUCT)
-        if not index.is_trained:
-            train_size = min(n_ref, max(10 * nlist, 4096))
-            train_idx = np.random.RandomState(0).choice(n_ref, size=train_size, replace=False)
-            index.train(R[train_idx])
-        index.nprobe = int(faiss_nprobe) if faiss_nprobe is not None else max(4, min(nlist, 32))
-    else:
-        raise ValueError(f"Unsupported FAISS knn mode: {mode!r}")
-
-    index.add(R)
-    sims, inds = index.search(Q, min(int(k_eff), n_ref))
-    sims = np.clip(sims, 0.0, 1.0)
-    return inds.astype(np.int64, copy=False), np.arccos(sims).astype(np.float64, copy=False)
-
-
 def fisherrao_knn_from_phi(
     Phi: np.ndarray,
     n_neighbors: int = 16,
@@ -181,15 +71,14 @@ def fisherrao_knn_from_phi(
     multi_gpu: bool = False,
     gpu_ids=None,
     knn_mode: str = "fast",
-    faiss_nlist: Optional[int] = None,
-    faiss_nprobe: Optional[int] = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Fisher–Rao k-NN within a set of sqrt-normalized histograms.
 
-    ``knn_mode='fast'`` uses the torch GPU blockwise top-k path when a torch
-    accelerator is available, while ``knn_mode='exact'`` falls back to the
-    NumPy float64 reference implementation. In both cases the neighborhood is
-    ranked by the Fisher–Rao metric via monotonic ``acos`` on cosine affinity.
+    ``knn_mode='fast'`` and ``knn_mode='approx'`` use the torch GPU blockwise
+    top-k path when an accelerator is available, while ``knn_mode='exact'``
+    uses the NumPy float64 reference implementation. In all cases the
+    neighborhood is ranked by the Fisher–Rao metric via monotonic ``acos`` on
+    cosine affinity.
     """
     n = int(Phi.shape[0])
     if n <= 1:
@@ -205,20 +94,11 @@ def fisherrao_knn_from_phi(
             f"knn_mode must be one of {sorted(allowed_modes)}, got {knn_mode!r}"
         )
 
-    k_eff = max(1, min(int(n_neighbors), n - 1))
-
-    if mode in {"exact", "approx"}:
-        out = _faiss_knn_ip(
-            Phi,
-            k_eff=k_eff,
-            mode=mode,
-            faiss_nlist=faiss_nlist,
-            faiss_nprobe=faiss_nprobe,
-        )
-        if out is not None:
-            return out
-        info(f"  - FAISS is unavailable. Falling back from knn_mode={mode!r} to 'fast'.")
+    # Legacy alias kept for compatibility; both run the same fast heuristic path.
+    if mode == "approx":
         mode = "fast"
+
+    k_eff = max(1, min(int(n_neighbors), n - 1))
 
     device_ids = None
     if multi_gpu and _HAS_TORCH:
@@ -310,8 +190,6 @@ def auto_radius_from_nn_fisherrao(
     multi_gpu: bool = False,
     gpu_ids = None,
     knn_mode: str = "fast",
-    faiss_nlist: Optional[int] = None,
-    faiss_nprobe: Optional[int] = None,
 ) -> float:
     """
     Estimate radius stop via median nearest‑neighbor Fisher–Rao distance.
@@ -337,28 +215,9 @@ def auto_radius_from_nn_fisherrao(
     refs = rng.choice(n, size=min(n, int(batch_ref)), replace=False)
 
     mode = str(knn_mode).strip().lower()
-    if mode in {"exact", "approx"}:
-        Phi = prepare_fisherrao_phi_np(H_boe_all, fr_eps)
-        A = Phi[probes]
-        R = Phi[refs]
-        out = _faiss_query_ref_ip(
-            A,
-            R,
-            k_eff=1,
-            mode=mode,
-            faiss_nlist=faiss_nlist,
-            faiss_nprobe=faiss_nprobe,
-        )
-        if out is not None:
-            _, d = out
-            nn = d[:, 0]
-            med = float(np.median(nn)) if nn.size else 0.0
-            info(
-                f"Estimated radius_stop from median nearest-neighbor Fisher-Rao distance: {fmt_float(med)} "
-                f"using sample={s:,} and refs={len(refs):,} (knn_mode={mode})."
-            )
-            return med
-        info(f"  - FAISS is unavailable. Falling back from knn_mode={mode!r} to 'fast'.")
+    if mode not in {"fast", "exact", "approx"}:
+        raise ValueError(f"knn_mode must be one of ['approx', 'exact', 'fast'], got {knn_mode!r}")
+    if mode == "approx":
         mode = "fast"
 
     use_torch = _HAS_TORCH and mode == "fast"

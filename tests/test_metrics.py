@@ -5,7 +5,6 @@ from chess.metrics import (
     prepare_fisherrao_phi_np,
     auto_radius_from_nn_fisherrao,
 )
-import chess.metrics.chess_metrics as cm
 
 
 def test_fisherrao_distance_block_symmetry():
@@ -31,9 +30,8 @@ def test_auto_radius_fisherrao_returns_float():
     assert isinstance(r, float)
 
 
-def test_auto_radius_faiss_mode_falls_back_without_faiss(monkeypatch):
+def test_auto_radius_approx_mode_returns_float():
     H = np.abs(np.random.randn(12, 4))
-    monkeypatch.setattr(cm, "_faiss_available", lambda: False)
     r = auto_radius_from_nn_fisherrao(
         H,
         fr_eps=1e-6,
