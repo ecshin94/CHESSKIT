@@ -37,11 +37,34 @@ Cosine cutoff:
 
 import math
 import os
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Tuple, Optional
 
 import numpy as np
 
 from ..core import info, _pick_device, _pick_devices
+
+
+def _resolve_nl_workers(n_frames: int) -> int:
+    """Resolve number of CPU threads for parallel ASE neighbor-list builds.
+
+    ASE's neighbor_list is a C routine that releases the GIL, so a thread
+    pool can scale across CPU cores. The worker count is capped by frame
+    count and CPU availability, and can be overridden via the
+    ``CHESS_WACSF_NL_WORKERS`` environment variable.
+    """
+    if n_frames <= 1:
+        return 1
+    env = os.environ.get("CHESS_WACSF_NL_WORKERS", "").strip()
+    if env:
+        try:
+            n = int(env)
+            if n > 0:
+                return min(n, n_frames)
+        except ValueError:
+            pass
+    cpu = os.cpu_count() or 1
+    return max(1, min(cpu, n_frames))
 
 # ---------------------------------------------------------------------------
 # Default parameter sets
@@ -86,140 +109,8 @@ def _cosine_cutoff(r: "torch.Tensor", rcut: float) -> "torch.Tensor":
 
 
 # ---------------------------------------------------------------------------
-# Per-frame descriptor computation
+# Frame I/O helpers
 # ---------------------------------------------------------------------------
-
-def _wacsf_single_frame(
-    atoms,
-    g2_params_t: "torch.Tensor",   # (n_g2, 2)  on device  — [η, Rs]
-    g4_params_t: "torch.Tensor",   # (n_g4, 3)  on device  — [η, ζ, λ]
-    rcut: float,
-    device: "torch.device",
-) -> np.ndarray:
-    """Compute wACSF descriptor matrix for one ASE Atoms object.
-
-    Args:
-        atoms:       ASE Atoms object (finite or periodic).
-        g2_params_t: G2 parameter tensor on *device*.
-        g4_params_t: G4 parameter tensor on *device*.
-        rcut:        Neighbor cutoff radius in Å.
-        device:      PyTorch device.
-
-    Returns:
-        Float32 NumPy array of shape (n_atoms, dim).
-    """
-    import torch
-    from ase.neighborlist import neighbor_list as ase_nl
-
-    n_atoms = len(atoms)
-    n_g2 = g2_params_t.shape[0]
-    n_g4 = g4_params_t.shape[0]
-    dim = n_g2 + n_g4
-
-    E = torch.zeros(n_atoms, dim, device=device, dtype=torch.float32)
-
-    if n_atoms == 0 or dim == 0:
-        return E.cpu().numpy()
-
-    # Build neighbor list on CPU.
-    # "ijdD" → central idx, neighbor idx, distance, displacement vector (r_j - r_i)
-    idx_i, idx_j, d_ij, D_ij = ase_nl("ijdD", atoms, rcut, self_interaction=False)
-
-    if len(idx_i) == 0:
-        return E.cpu().numpy()
-
-    Z = atoms.numbers.astype(np.float32)  # atomic numbers as float for weighting
-
-    with torch.no_grad():
-        # ── G2: vectorized over all edges (scatter_add) ──────────────────
-        if n_g2 > 0:
-            idx_i_t = torch.tensor(idx_i, dtype=torch.long, device=device)   # (n_edges,)
-            r_all   = torch.tensor(d_ij,  dtype=torch.float32, device=device) # (n_edges,)
-            Z_j_all = torch.tensor(Z[idx_j], dtype=torch.float32, device=device) # (n_edges,)
-
-            eta = g2_params_t[:, 0]   # (n_g2,)
-            Rs  = g2_params_t[:, 1]   # (n_g2,)
-
-            fc   = _cosine_cutoff(r_all, rcut)                              # (n_edges,)
-            diff = r_all.unsqueeze(1) - Rs.unsqueeze(0)                     # (n_edges, n_g2)
-            g2_e = torch.exp(-eta.unsqueeze(0) * diff ** 2)                 # (n_edges, n_g2)
-            w_g2 = (Z_j_all * fc).unsqueeze(1) * g2_e                      # (n_edges, n_g2)
-
-            E[:, :n_g2].scatter_add_(
-                0, idx_i_t.unsqueeze(1).expand(-1, n_g2), w_g2
-            )
-
-        # ── G4: per central-atom triplet enumeration ──────────────────────
-        if n_g4 > 0:
-            eta4 = g4_params_t[:, 0]   # (n_g4,)
-            zeta = g4_params_t[:, 1]   # (n_g4,)
-            lam  = g4_params_t[:, 2]   # (n_g4,)
-            prefactor = 2.0 ** (1.0 - zeta)  # (n_g4,)
-
-            for atom_i in range(n_atoms):
-                mask   = idx_i == atom_i
-                n_neigh = int(mask.sum())
-                if n_neigh < 2:
-                    continue
-
-                j_idx  = idx_j[mask]
-                r_vals = d_ij[mask].astype(np.float32)   # (n_neigh,)
-                D_vals = D_ij[mask].astype(np.float32)   # (n_neigh, 3)
-
-                r_t  = torch.tensor(r_vals, dtype=torch.float32, device=device)
-                D_t  = torch.tensor(D_vals, dtype=torch.float32, device=device)
-                Zj_t = torch.tensor(Z[j_idx], dtype=torch.float32, device=device)
-
-                # All unique neighbor pairs (a < b) → triplets (atom_i, j_idx[a], j_idx[b])
-                a_idx, b_idx = torch.triu_indices(n_neigh, n_neigh, offset=1, device=device)
-                if a_idx.numel() == 0:
-                    continue
-
-                r_ij_t = r_t[a_idx]           # (n_triplets,) distance i-j
-                r_ik_t = r_t[b_idx]           # (n_triplets,) distance i-k
-                D_j_t  = D_t[a_idx]           # (n_triplets, 3) displacement i→j
-                D_k_t  = D_t[b_idx]           # (n_triplets, 3) displacement i→k
-
-                # j-k distance from displacement vectors (correct for PBC images)
-                r_jk_t = torch.norm(D_j_t - D_k_t, dim=1)  # (n_triplets,)
-
-                # Early-exit: skip triplets where r_jk >= rcut (fc_jk = 0)
-                valid = r_jk_t < rcut
-                if not valid.any():
-                    continue
-                r_ij_t  = r_ij_t[valid]
-                r_ik_t  = r_ik_t[valid]
-                r_jk_t  = r_jk_t[valid]
-                D_j_t   = D_j_t[valid]
-                D_k_t   = D_k_t[valid]
-                a_valid = a_idx[valid]
-                b_valid = b_idx[valid]
-
-                cos_theta = (
-                    (D_j_t * D_k_t).sum(1) / (r_ij_t * r_ik_t).clamp(min=1e-8)
-                ).clamp(-1.0, 1.0)                          # (n_triplets,)
-
-                Zj_ab = Zj_t[a_valid]
-                Zk_ab = Zj_t[b_valid]
-
-                fc_ij = _cosine_cutoff(r_ij_t, rcut)       # (n_triplets,)
-                fc_ik = _cosine_cutoff(r_ik_t, rcut)
-                fc_jk = _cosine_cutoff(r_jk_t, rcut)
-
-                # Angular term: (n_triplets, n_g4)
-                ang = (1.0 + lam.unsqueeze(0) * cos_theta.unsqueeze(1)) ** zeta.unsqueeze(0)
-
-                # Radial decay: (n_triplets, n_g4)
-                r2_sum = r_ij_t ** 2 + r_ik_t ** 2 + r_jk_t ** 2  # (n_triplets,)
-                rad = torch.exp(-eta4.unsqueeze(0) * r2_sum.unsqueeze(1))
-
-                # Combined weight: (n_triplets, 1)
-                w4 = (Zj_ab * Zk_ab * fc_ij * fc_ik * fc_jk).unsqueeze(1)
-
-                E[atom_i, n_g2:] = (prefactor.unsqueeze(0) * ang * rad * w4).sum(0)
-
-    return E.cpu().numpy()
-
 
 def _read_frame_forces(atoms) -> np.ndarray:
     """Read per-atom forces or return zeros when unavailable."""
@@ -242,31 +133,41 @@ def _build_frame_batch_inputs(frames, rcut: float):
     """Collect a batch of frames into one disconnected super-graph payload."""
     from ase.neighborlist import neighbor_list as ase_nl
 
-    frame_counts: List[int] = []
-    force_chunks: List[np.ndarray] = []
-    z_parts: List[np.ndarray] = []
+    frame_counts: List[int] = [len(at) for at in frames]
+    force_chunks: List[np.ndarray] = [_read_frame_forces(at) for at in frames]
+    z_parts: List[np.ndarray] = [at.numbers.astype(np.float32) for at in frames]
+
+    # Frame-local atom offsets (cumulative atom count before each frame).
+    atom_offsets = np.zeros(len(frames) + 1, dtype=np.int64)
+    atom_offsets[1:] = np.cumsum(np.asarray(frame_counts, dtype=np.int64))
+    total_atoms = int(atom_offsets[-1])
+
+    # Build neighbor lists in parallel using a thread pool.  ASE's
+    # neighbor_list is implemented in C and releases the GIL, so threads
+    # scale reasonably across cores without inter-process pickling overhead.
+    def _nl_for(idx: int):
+        return ase_nl("ijdD", frames[idx], rcut, self_interaction=False)
+
+    n_workers = _resolve_nl_workers(len(frames))
+    if n_workers > 1 and len(frames) > 1:
+        with ThreadPoolExecutor(max_workers=n_workers) as pool:
+            nl_results = list(pool.map(_nl_for, range(len(frames))))
+    else:
+        nl_results = [_nl_for(i) for i in range(len(frames))]
+
     idx_i_parts: List[np.ndarray] = []
     idx_j_parts: List[np.ndarray] = []
     d_parts: List[np.ndarray] = []
     D_parts: List[np.ndarray] = []
 
-    atom_offset = 0
-    for at in frames:
-        n_at = len(at)
-        frame_counts.append(n_at)
-        force_chunks.append(_read_frame_forces(at))
-        z_parts.append(at.numbers.astype(np.float32))
-
-        idx_i, idx_j, d_ij, D_ij = ase_nl("ijdD", at, rcut, self_interaction=False)
+    for fi, (idx_i, idx_j, d_ij, D_ij) in enumerate(nl_results):
         if len(idx_i) > 0:
-            idx_i_parts.append(idx_i.astype(np.int64, copy=False) + atom_offset)
-            idx_j_parts.append(idx_j.astype(np.int64, copy=False) + atom_offset)
+            offset = int(atom_offsets[fi])
+            idx_i_parts.append(idx_i.astype(np.int64, copy=False) + offset)
+            idx_j_parts.append(idx_j.astype(np.int64, copy=False) + offset)
             d_parts.append(d_ij.astype(np.float32, copy=False))
             D_parts.append(D_ij.astype(np.float32, copy=False))
 
-        atom_offset += n_at
-
-    total_atoms = atom_offset
     F_all = np.concatenate(force_chunks, axis=0).astype(np.float32) if force_chunks else np.zeros((0, 3), dtype=np.float32)
     Z_all = np.concatenate(z_parts, axis=0).astype(np.float32) if z_parts else np.zeros((0,), dtype=np.float32)
 
@@ -326,11 +227,14 @@ def _wacsf_frame_batch(
         return E.cpu().numpy(), frame_counts, F_all
 
     with torch.no_grad():
-        idx_i_t = torch.tensor(idx_i_all, dtype=torch.long, device=device)
-        idx_j_t = torch.tensor(idx_j_all, dtype=torch.long, device=device)
-        r_all_t = torch.tensor(d_all, dtype=torch.float32, device=device)
-        D_all_t = torch.tensor(D_all, dtype=torch.float32, device=device)
-        Z_all_t = torch.tensor(Z_all, dtype=torch.float32, device=device)
+        # Use from_numpy() for zero-copy host→tensor conversion before
+        # device transfer (avoids the redundant Python-list copy that
+        # torch.tensor() incurs for NumPy inputs).
+        idx_i_t = torch.from_numpy(np.ascontiguousarray(idx_i_all)).to(device=device, dtype=torch.long, non_blocking=True)
+        idx_j_t = torch.from_numpy(np.ascontiguousarray(idx_j_all)).to(device=device, dtype=torch.long, non_blocking=True)
+        r_all_t = torch.from_numpy(np.ascontiguousarray(d_all)).to(device=device, dtype=torch.float32, non_blocking=True)
+        D_all_t = torch.from_numpy(np.ascontiguousarray(D_all)).to(device=device, dtype=torch.float32, non_blocking=True)
+        Z_all_t = torch.from_numpy(np.ascontiguousarray(Z_all)).to(device=device, dtype=torch.float32, non_blocking=True)
 
         if n_g2 > 0:
             eta = g2_params_t[:, 0]
@@ -347,12 +251,16 @@ def _wacsf_frame_batch(
             counts_np = offsets[1:] - offsets[:-1]
             max_neigh = int(counts_np.max()) if counts_np.size else 0
             if max_neigh >= 2:
-                counts_t = torch.tensor(counts_np, dtype=torch.long, device=device)
+                counts_t = torch.from_numpy(np.ascontiguousarray(counts_np)).to(
+                    device=device, dtype=torch.long, non_blocking=True
+                )
                 atom_ids = torch.repeat_interleave(
                     torch.arange(total_atoms, device=device, dtype=torch.long),
                     counts_t,
                 )
-                start_offsets_t = torch.tensor(offsets[:-1], dtype=torch.long, device=device)
+                start_offsets_t = torch.from_numpy(np.ascontiguousarray(offsets[:-1])).to(
+                    device=device, dtype=torch.long, non_blocking=True
+                )
                 local_pos = torch.arange(idx_i_t.numel(), device=device, dtype=torch.long)
                 local_pos = local_pos - torch.repeat_interleave(start_offsets_t, counts_t)
 
@@ -589,9 +497,11 @@ def wacsf_embeddings_impl(
     E_chunks: List[np.ndarray] = []
     F_chunks: List[np.ndarray] = []
     frame_batch_size = max(int(batch_size), 1)
+    progress_every = max(int(batch_size) * 50, 5000)
 
     info(f"Preparing wACSF descriptors for {n_frames} frame(s) with dim={dim} and rcut={rcut} A.")
 
+    batch_idx = 0
     for batch_start in range(0, n_frames, frame_batch_size):
         batch_end = min(batch_start + frame_batch_size, n_frames)
         batch_frames = frames[batch_start:batch_end]
@@ -601,7 +511,10 @@ def wacsf_embeddings_impl(
         frame_counts.extend(frame_counts_batch)
         E_chunks.append(E_batch)
         F_chunks.append(F_batch)
-        info(f"wACSF progress: {batch_end}/{n_frames} frame(s) processed.")
+        
+        batch_idx += 1
+        if batch_idx % max(1, progress_every // frame_batch_size) == 0 or batch_end == n_frames:
+            info(f"wACSF progress: {batch_end}/{n_frames} frame(s) processed.")
 
     # ── Concatenate ─────────────────────────────────────────────────────────
     E_all = np.concatenate(E_chunks, axis=0).astype(np.float32)

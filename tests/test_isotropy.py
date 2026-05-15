@@ -641,6 +641,6 @@ def test_sample_isotropy_plot_outputs_split_random_and_skip_barplots(tmp_path):
 
     assert not (report / "isotropy_geometry_only.png").exists()
     assert not (report / "isotropy_force_weighted.png").exists()
-    assert (report / "isotropy_geometry_cumulative_variance_random_01.png").exists()
-    assert (report / "isotropy_geometry_cumulative_variance_random_02.png").exists()
-    assert (report / "isotropy_geometry_cumulative_variance.dat").exists()
+    assert not (report / "isotropy_geometry_cumulative_variance_random_01.png").exists()
+    assert not (report / "isotropy_geometry_cumulative_variance_random_02.png").exists()
+    assert not (report / "isotropy_geometry_cumulative_variance.dat").exists()

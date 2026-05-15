@@ -188,6 +188,9 @@ For the full list of configuration keys actually used by the current code, see [
 | `chess` | `k_boe` | sample | BoE codebook size |
 | `chess` | `radius_stop` | sample | finite radius threshold (when k_select: all) |
 
+Note: for wACSF build, G2/G4 math runs on GPU but ASE neighbor-list generation is CPU-bound. Build throughput scales with CPU cores; use `CHESS_WACSF_NL_WORKERS` to set worker count.
+Note: wACSF build path is under active development; behavior and performance may change.
+
 ## Multi-GPU Acceleration
 
 ### Enable Multi-GPU in Configuration

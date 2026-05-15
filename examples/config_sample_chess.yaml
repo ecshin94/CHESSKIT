@@ -14,7 +14,7 @@ chess:
   # Metric, currently fisherrao only
   metric: fisherrao
   # Number of BoE codebook clusters
-  k_boe: 64
+  k_boe: 144
   # Distance compute block size
   block_size: 200000
   # If k_select is set, it takes priority and radius_stop is ignored.
@@ -42,8 +42,8 @@ misc:
     # Fisher-Rao k-NN neighborhood size
     n_neighbors: 16
     # Number of random baseline folds
-    n_folds: 5
+    n_folds: 3
     # Max isotropy samples, int or "full"
-    max_samples: 2000
+    max_samples: full
     # Random seed for isotropy folds
     seed: 42

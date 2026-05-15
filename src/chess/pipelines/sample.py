@@ -33,8 +33,6 @@ from ..selection import (
 from ..plotting import (
     plot_radius_history,
     base_plot_scatter,
-    plot_isotropy_cumulative_variance,
-    write_isotropy_cumulative_variance_dat,
 )
 from ..chess_utils import fit_boe_codebook, build_frame_boe_hist
 
@@ -284,102 +282,6 @@ def sample(cfg: dict) -> dict:
         info(f"  - {'Random mean D_0.95':<{label_w}} : {_fmt_iso_mean_std(geom_rand_d95_mean, geom_rand_d95_std)}")
         info(f"  - {'Random folds':<{label_w}} : {_fmt_iso_folds(geom_rand_folds)}")
         info("")
-
-        def _normalize_random_curves(fold_curves, fold_std_curves, fallback_curve, fallback_std):
-            curves = [np.asarray(curve, dtype=np.float64).reshape(-1) for curve in (fold_curves or [])]
-            if not curves and fallback_curve is not None:
-                curves = [np.asarray(fallback_curve, dtype=np.float64).reshape(-1)]
-
-            stds = [np.asarray(curve, dtype=np.float64).reshape(-1) for curve in (fold_std_curves or [])]
-            if not stds:
-                template = None if fallback_std is None else np.asarray(fallback_std, dtype=np.float64).reshape(-1)
-                stds = [np.zeros_like(curve) if template is None else template.copy() for curve in curves]
-            elif len(stds) < len(curves):
-                stds.extend([np.zeros_like(curve) for curve in curves[len(stds):]])
-            return curves, stds
-
-        def _save_cumvar_outputs(
-            chess_curve,
-            chess_std_curve,
-            random_mean_curve,
-            random_std_curve,
-            random_fold_curves,
-            random_fold_std_curves,
-            outfile_base,
-            title,
-            chess_d90,
-            chess_d95,
-            random_d90_mean,
-            random_d95_mean,
-        ):
-            if chess_curve is None or random_mean_curve is None:
-                return
-            rand_curves, rand_stds = _normalize_random_curves(
-                random_fold_curves,
-                random_fold_std_curves,
-                random_mean_curve,
-                random_std_curve,
-            )
-            write_isotropy_cumulative_variance_dat(
-                chess_curve,
-                chess_std_curve,
-                rand_curves,
-                rand_stds,
-                report_dir,
-                outfile=f"{outfile_base}.dat",
-                title=title,
-                chess_d90=chess_d90,
-                chess_d95=chess_d95,
-            )
-            if len(rand_curves) <= 1:
-                plot_isotropy_cumulative_variance(
-                    chess_curve,
-                    chess_std_curve,
-                    rand_curves[0],
-                    rand_stds[0],
-                    report_dir,
-                    outfile=f"{outfile_base}.png",
-                    dpi=int(misc_cfg.get("plot_dpi", 300)),
-                    title=title,
-                    chess_d90=chess_d90,
-                    chess_d95=chess_d95,
-                    random_d90_mean=random_d90_mean,
-                    random_d95_mean=random_d95_mean,
-                    random_label="Random 1",
-                )
-                return
-            for idx, (rand_curve, rand_std_curve_i) in enumerate(zip(rand_curves, rand_stds), start=1):
-                plot_isotropy_cumulative_variance(
-                    chess_curve,
-                    chess_std_curve,
-                    rand_curve,
-                    rand_std_curve_i,
-                    report_dir,
-                    outfile=f"{outfile_base}_random_{idx:02d}.png",
-                    dpi=int(misc_cfg.get("plot_dpi", 300)),
-                    title=f"{title} vs Random {idx}",
-                    chess_d90=chess_d90,
-                    chess_d95=chess_d95,
-                    random_d90_mean=random_d90_mean,
-                    random_d95_mean=random_d95_mean,
-                    random_label=f"Random {idx}",
-                )
-
-        if bool(misc_cfg.get("plot_graphs", True)):
-            _save_cumvar_outputs(
-                geom_chess_curve,
-                geom_chess_curve_std,
-                geom_rand_curve_mean,
-                geom_rand_curve_std,
-                geom_rand_curve_folds,
-                geom_rand_curve_std_folds,
-                "isotropy_geometry_cumulative_variance",
-                "Geometry-only cumulative explained variance",
-                geom_chess_d90,
-                geom_chess_d95,
-                geom_rand_d90_mean,
-                geom_rand_d95_mean,
-            )
 
     # --- Always save selected frame indices ---
     indices_path = os.path.join(report_dir, "selected_indices.txt")

@@ -11,6 +11,7 @@ paths:
 featurizer:
   # Feature extractor: sevennet | wacsf
   name: wacsf
+  # NOTE: wACSF build path is under active development; behavior and performance may change.
   config:
     # Radial cutoff for ACSF (angstrom)
     rcut: 6.0
@@ -33,6 +34,8 @@ featurizer:
     # Device: auto | cpu | cuda | mps
     device: auto
     # Featurization batch size
+    # NOTE: wACSF computes G2/G4 on GPU, but neighbor-list (NL) build is CPU-bound.
+    # Build speed scales with CPU cores; override NL workers via CHESS_WACSF_NL_WORKERS.
     batch_size: 1024
 
 misc:

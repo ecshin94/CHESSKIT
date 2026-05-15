@@ -1,3 +1,6 @@
+# Temporary verification environments
+.tmp_*/
+
 # macOS
 .DS_Store
 
