@@ -3,6 +3,8 @@
 mode: sample
 
 paths:
+  # Input structure file (ASE-readable, e.g., .extxyz)
+  input: ./YOUR_DATASET.extxyz
   # Input cache from build stage
   cache: cache/YOUR_DATASET.h5
   # Output directory for report and plots
