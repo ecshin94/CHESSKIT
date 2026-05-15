@@ -179,8 +179,6 @@ def sample(cfg: dict) -> dict:
     if iso_enabled and len(selected) >= 3:
         iso_n_neighbors = int(iso_cfg.get("n_neighbors", 16))
         iso_n_folds = int(iso_cfg.get("n_folds", 5))
-        # Fixed isotropy k-NN mode: use the fast heuristic path.
-        iso_knn_mode = "approx"
         iso_chunk_size = int(iso_cfg.get("chunk_size", 4096))
         iso_compile_torch = bool(iso_cfg.get("compile_torch", True))
         iso_seed = int(iso_cfg.get("seed", seed))
@@ -195,7 +193,6 @@ def sample(cfg: dict) -> dict:
         info("")
         info("Isotropy analysis:")
         info(f"  - Reference neighbor count: {iso_n_neighbors}")
-        info(f"  - Search mode: {iso_knn_mode} (fixed)")
         info(f"  - Torch compile: {iso_compile_torch}")
         info(f"  - Random baseline folds: {iso_n_folds}")
         info(f"  - Torch chunk size: {iso_chunk_size}")
@@ -211,7 +208,7 @@ def sample(cfg: dict) -> dict:
             max_samples=iso_max_samples,
             multi_gpu=multi_gpu,
             gpu_ids=gpu_ids,
-            knn_mode=iso_knn_mode,
+            knn_mode="approx",
             chunk_size=iso_chunk_size,
             compile_torch=iso_compile_torch,
         )
@@ -228,37 +225,15 @@ def sample(cfg: dict) -> dict:
             max_samples=iso_max_samples,
             multi_gpu=multi_gpu,
             gpu_ids=gpu_ids,
-            knn_mode=iso_knn_mode,
+            knn_mode="approx",
             chunk_size=iso_chunk_size,
             compile_torch=iso_compile_torch,
         )
 
-        geom_chess_mean = iso_chess["geometry_mean"]
-        geom_chess_per = iso_chess["geometry_per_frame"]
         geom_chess_erank = iso_chess["geometry_erank_mean"]
-        geom_chess_erank_per = iso_chess["geometry_erank_per_frame"]
-        geom_chess_d90 = iso_chess["geometry_d90_mean"]
-        geom_chess_d90_per = iso_chess["geometry_d90_per_frame"]
-        geom_chess_d95 = iso_chess["geometry_d95_mean"]
-        geom_chess_d95_per = iso_chess["geometry_d95_per_frame"]
-        geom_chess_curve = iso_chess["geometry_cumvar_mean_curve"]
-        geom_chess_curve_std = iso_chess.get("geometry_cumvar_std_curve")
-        geom_rand_mean = iso_random["geometry_mean"]
-        geom_rand_std = iso_random["geometry_std"]
-        geom_rand_folds = iso_random["geometry_folds"]
         geom_rand_erank_mean = iso_random["geometry_erank_mean"]
         geom_rand_erank_std = iso_random["geometry_erank_std"]
         geom_rand_erank_folds = iso_random["geometry_erank_folds"]
-        geom_rand_d90_mean = iso_random["geometry_d90_mean"]
-        geom_rand_d90_std = iso_random["geometry_d90_std"]
-        geom_rand_d90_folds = iso_random["geometry_d90_folds"]
-        geom_rand_d95_mean = iso_random["geometry_d95_mean"]
-        geom_rand_d95_std = iso_random["geometry_d95_std"]
-        geom_rand_d95_folds = iso_random["geometry_d95_folds"]
-        geom_rand_curve_mean = iso_random["geometry_cumvar_mean_curve"]
-        geom_rand_curve_std = iso_random["geometry_cumvar_std_curve"]
-        geom_rand_curve_folds = iso_random.get("geometry_cumvar_fold_curves", [])
-        geom_rand_curve_std_folds = iso_random.get("geometry_cumvar_fold_std_curves", [])
 
         def _fmt_iso_scalar(v) -> str:
             return fmt_float(v, decimals=3, width=10)
@@ -272,15 +247,8 @@ def sample(cfg: dict) -> dict:
 
         label_w = 30
 
-        info(f"  - {'CHESS mean δ':<{label_w}} : {_fmt_iso_scalar(geom_chess_mean)}")
-        info(f"  - {'CHESS mean effective rank':<{label_w}} : {_fmt_iso_scalar(geom_chess_erank)}")
-        info(f"  - {'CHESS mean D_0.90':<{label_w}} : {_fmt_iso_scalar(geom_chess_d90)}")
-        info(f"  - {'CHESS mean D_0.95':<{label_w}} : {_fmt_iso_scalar(geom_chess_d95)}")
-        info(f"  - {'Random mean δ':<{label_w}} : {_fmt_iso_mean_std(geom_rand_mean, geom_rand_std)}")
-        info(f"  - {'Random mean effective rank':<{label_w}} : {_fmt_iso_mean_std(geom_rand_erank_mean, geom_rand_erank_std)}")
-        info(f"  - {'Random mean D_0.90':<{label_w}} : {_fmt_iso_mean_std(geom_rand_d90_mean, geom_rand_d90_std)}")
-        info(f"  - {'Random mean D_0.95':<{label_w}} : {_fmt_iso_mean_std(geom_rand_d95_mean, geom_rand_d95_std)}")
-        info(f"  - {'Random folds':<{label_w}} : {_fmt_iso_folds(geom_rand_folds)}")
+        info(f"  - {'CHESS effective rank':<{label_w}} : {_fmt_iso_scalar(geom_chess_erank)}")
+        info(f"  - {'Random effective rank':<{label_w}} : {_fmt_iso_mean_std(geom_rand_erank_mean, geom_rand_erank_std)}")
         info("")
 
     # --- Always save selected frame indices ---
@@ -467,39 +435,12 @@ def sample(cfg: dict) -> dict:
     if iso_enabled and len(selected) >= 3:
         result["isotropy"] = {
             "geometry": {
-                "chess_defect": geom_chess_mean,
-                "chess_defect_per_frame": geom_chess_per.tolist(),
                 "chess_effective_rank": geom_chess_erank,
-                "chess_effective_rank_per_frame": geom_chess_erank_per.tolist(),
-                "chess_d90": geom_chess_d90,
-                "chess_d90_per_frame": geom_chess_d90_per.tolist(),
-                "chess_d95": geom_chess_d95,
-                "chess_d95_per_frame": geom_chess_d95_per.tolist(),
-                "chess_cumvar_mean_curve": geom_chess_curve.tolist(),
-                "chess_cumvar_std_curve": None if geom_chess_curve_std is None else geom_chess_curve_std.tolist(),
-                "random_mean": geom_rand_mean,
-                "random_std": geom_rand_std,
-                "random_folds": geom_rand_folds,
                 "random_effective_rank_mean": geom_rand_erank_mean,
                 "random_effective_rank_std": geom_rand_erank_std,
                 "random_effective_rank_folds": geom_rand_erank_folds,
-                "random_d90_mean": geom_rand_d90_mean,
-                "random_d90_std": geom_rand_d90_std,
-                "random_d90_folds": geom_rand_d90_folds,
-                "random_d95_mean": geom_rand_d95_mean,
-                "random_d95_std": geom_rand_d95_std,
-                "random_d95_folds": geom_rand_d95_folds,
-                "random_cumvar_mean_curve": geom_rand_curve_mean.tolist(),
-                "random_cumvar_std_curve": geom_rand_curve_std.tolist(),
-                "random_cumvar_fold_curves": [np.asarray(curve, dtype=np.float64).tolist() for curve in geom_rand_curve_folds],
-                "random_cumvar_fold_std_curves": [np.asarray(curve, dtype=np.float64).tolist() for curve in geom_rand_curve_std_folds],
             },
             "n_used": iso_chess["n_used"],
-            "chess_defect": geom_chess_mean,
-            "chess_defect_per_frame": geom_chess_per.tolist(),
-            "random_mean": geom_rand_mean,
-            "random_std": geom_rand_std,
-            "random_folds": geom_rand_folds,
         }
     if input_path:
         result["selected_path"] = sel_out

@@ -590,13 +590,9 @@ def test_sample_isotropy_integration(tmp_path):
     assert "geometry" in iso
     assert "force_weighted" not in iso
     assert "energy_weighted" not in iso
-    assert "chess_defect" in iso  # backward-compatible alias -> geometry-only
-    assert "random_mean" in iso
     assert "chess_effective_rank" in iso["geometry"]
-    assert "chess_d90" in iso["geometry"]
-    assert "chess_d95" in iso["geometry"]
-    assert "random_d90_mean" in iso["geometry"]
-    assert len(iso["geometry"]["random_folds"]) == 3
+    assert "random_effective_rank_mean" in iso["geometry"]
+    assert len(iso["geometry"]["random_effective_rank_folds"]) == 3
     assert iso["n_used"] == 4
 
 
