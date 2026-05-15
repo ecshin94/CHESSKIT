@@ -98,6 +98,9 @@ celerybeat.pid
 # SageMath parsed files
 *.sage.py
 
+# Publishing internals
+PUBLISHING_PLAN.md
+
 # Environments
 .env
 .pypirc
