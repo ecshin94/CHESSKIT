@@ -33,7 +33,7 @@ featurizer:
     # Device: auto | cpu | cuda | mps
     device: auto
     # Featurization batch size
-    batch_size: 64
+    batch_size: 1024
 
 misc:
   # Global random seed

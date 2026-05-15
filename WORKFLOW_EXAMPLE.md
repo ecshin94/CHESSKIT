@@ -137,7 +137,7 @@ python -m chesskit --preset chess-sample > config_sample_chess.yaml
 ### 1. Install the package
 
 ```bash
-cd CHESSKIT
+cd chesskit
 pip install -e .
 # For optional dependencies:
 pip install -e ".[torch,sevennet]"

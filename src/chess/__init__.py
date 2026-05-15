@@ -20,7 +20,7 @@ Examples:
 """
 
 __version__ = "0.1.0"
-__author__ = "Your Name"
+__author__ = "Eui-Cheol Shin"
 __license__ = "MIT"
 
 from .core import info, ensure_dir, abs_path

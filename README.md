@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" width="425" alt="CHESSKIT logo"/>
+  <img src="https://raw.githubusercontent.com/ecshin94/CHESS-toolkit/main/assets/logo.png" width="425" alt="CHESSKIT logo"/>
 </p>
 
 <h1 align="left">CHESSKIT</h1>
@@ -14,14 +14,29 @@
 
 ## Installation
 
+### From PyPI
+
+```bash
+pip install chesskit
+
+# Optional feature sets
+pip install "chesskit[torch]"
+pip install "chesskit[torch,sevennet]"
+```
+
+Install name and import name are intentionally different:
+- install from PyPI with `chesskit`
+- import the Python API from `chess`
+- run the CLI as `chesskit` or `python -m chesskit`
+
 ### From source (development)
 
 ```bash
-git clone https://github.com/ecshin94/CHESS-toolkit.git
-cd CHESS-toolkit
+git clone https://github.com/ecshin94/CHESS-toolkit.git chesskit
+cd chesskit
 
 # Install in editable mode with optional dependencies
-pip install -e ".[sevennet,torch,dev]"
+pip install -e ".[torch,sevennet,dev]"
 ```
 
 ### Dependencies
@@ -120,6 +135,8 @@ Note:
 - `.extxyz` files are excluded from version control by default (`.gitignore`), so users can keep large private datasets locally or in Drive.
 
 ## Use in Python
+
+The published distribution is `chesskit`, but the import namespace remains `chess` for API compatibility.
 
 ```python
 from chess.pipelines import build, sample
@@ -223,7 +240,7 @@ If you encounter GPU memory issues:
 ## Project Structure
 
 ```
-CHESS-toolkit/
+chesskit/
 ├── src/chess/                    # Main package
 │   ├── featurizers/              # Pluggable feature extractors
 │   ├── transforms/               # Data transformation (PCA, pooling)

@@ -25,7 +25,7 @@ featurizer:
     # Neighbor cutoff radius (angstrom)
     cutoff: 6.0
     # Featurization batch size
-    batch_size: 32
+    batch_size: 1024
     # Multi-GPU usage: true | false
     multi_gpu: false
     # GPU ids when multi_gpu=true, null uses all visible GPUs

@@ -3,15 +3,27 @@ requires = ["setuptools>=65.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "chess-toolkit"
-version = "0.1.0"
-description = "Frame selection tool using CHESS Fisher-Rao sampling on atomic embeddings"
+name = "chesskit"
+dynamic = ["version"]
+description = "Information-geometric frame selection toolkit for atomistic datasets"
 readme = "README.md"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     {name = "Eui-Cheol Shin", email = "shin@pdi-berlin.de"}
 ]
 requires-python = ">=3.9"
+keywords = ["atomistic-simulation", "frame-selection", "materials-science", "molecular-dynamics", "sampling"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 
 dependencies = [
     "numpy>=1.21.0",
@@ -22,21 +34,22 @@ dependencies = [
     "h5py>=3.3.0",
 ]
 
-optional-dependencies.torch = [
+[project.optional-dependencies]
+torch = [
     "torch>=1.13.0",
     "torch_geometric>=2.2.0",
 ]
-optional-dependencies.sevennet = [
+sevennet = [
     "sevenn>=0.12.0",
 ]
-optional-dependencies.wacsf = [
+wacsf = [
     # Core runtime — torch is not in base deps because it is large and optional
     "torch>=1.13.0",
     # ase and h5py are already in base deps but listed here for completeness
     "ase>=3.22.0",
     "h5py>=3.3.0",
 ]
-optional-dependencies.dev = [
+dev = [
     "pytest>=7.0.0",
     "pytest-cov>=3.0.0",
     "black>=22.0.0",
@@ -44,16 +57,15 @@ optional-dependencies.dev = [
     "flake8>=4.0.0",
     "mypy>=0.950",
 ]
-optional-dependencies.docs = [
+docs = [
     "sphinx>=4.5.0",
     "sphinx-rtd-theme>=1.0.0",
 ]
 
 [project.urls]
-Homepage = "https://github.com/username/chess-toolkit"
-Documentation = "https://chess-toolkit.readthedocs.io"
-Repository = "https://github.com/username/chess-toolkit.git"
-Issues = "https://github.com/username/chess-toolkit/issues"
+Homepage = "https://github.com/ecshin94/CHESS-toolkit"
+Repository = "https://github.com/ecshin94/CHESS-toolkit"
+Issues = "https://github.com/ecshin94/CHESS-toolkit/issues"
 
 [project.scripts]
 chesskit = "chess.cli:main"
@@ -61,11 +73,15 @@ chesskit = "chess.cli:main"
 [tool.setuptools]
 package-dir = {"" = "src"}
 
+[tool.setuptools.dynamic]
+version = {attr = "chess.__version__"}
+
 [tool.setuptools.packages]
 find = {where = ["src"]}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 python_files = ["test_*.py", "*_test.py"]
 addopts = "--cov=src/chess --cov-report=term-missing --tb=short"
 
