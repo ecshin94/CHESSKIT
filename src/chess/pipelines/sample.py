@@ -300,6 +300,12 @@ def sample(cfg: dict) -> dict:
             if not chunk:
                 return 0
             n_chunk = len(chunk)
+            # Remove "forces" from atoms.arrays when a calculator also stores forces,
+            # to suppress ASE's write_xyz() overwrite warning. The calculator result
+            # takes precedence and the data is identical.
+            for atoms in chunk:
+                if atoms.calc is not None and "forces" in atoms.arrays:
+                    del atoms.arrays["forces"]
             ase_write(file_obj, chunk, format="extxyz")
             chunk.clear()
             return n_chunk
