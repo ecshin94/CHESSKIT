@@ -3,6 +3,12 @@ name: Publish to PyPI
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to publish (tag or commit)"
+        required: false
+        default: "v0.1.0"
 
 jobs:
   build:
@@ -10,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -39,8 +47,6 @@ jobs:
     environment:
       name: pypi
       url: https://pypi.org/project/chesskit/
-    permissions:
-      id-token: write
     steps:
       - name: Download distributions artifact
         uses: actions/download-artifact@v4
@@ -48,5 +54,15 @@ jobs:
           name: python-package-distributions
           path: dist/
 
+      - name: Validate PyPI token is set
+        run: |
+          if [ -z "${{ secrets.PYPI_API_TOKEN }}" ]; then
+            echo "PYPI_API_TOKEN secret is not set."
+            exit 1
+          fi
+
       - name: Publish package to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          user: __token__
+          password: ${{ secrets.PYPI_API_TOKEN }}
