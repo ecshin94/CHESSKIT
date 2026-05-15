@@ -49,6 +49,74 @@ This document captures the release decisions and immediate execution plan for pu
 - `testpypi`
 - `pypi`
 
+## Concrete Values for This Repository
+
+Based on `pyproject.toml` URLs, expected values are:
+
+- Owner: `ecshin94`
+- Repository: `CHESS-toolkit`
+- TestPyPI workflow: `.github/workflows/publish-testpypi.yml`
+- PyPI workflow: `.github/workflows/publish-pypi.yml`
+- Environments: `testpypi`, `pypi`
+
+If you publish from a fork, replace Owner/Repository with the fork values.
+
+## Recommended Environment Protection Rules
+
+1. `testpypi` environment
+- Required reviewers: Off (or 1 reviewer if team policy requires)
+- Wait timer: 0 minutes
+- Deployment branches/tags: No restriction (for faster rehearsal)
+
+2. `pypi` environment
+- Required reviewers: On (at least 1)
+- Wait timer: 0-5 minutes (optional)
+- Deployment branches/tags: Restrict to release flow only
+- Recommended pattern: release event only (already enforced by workflow trigger)
+
+Notes:
+- No PyPI API token secret is needed for Trusted Publishing.
+- `permissions: id-token: write` is already set in both workflows.
+
+## UI Click Path (GitHub)
+
+1. Repo -> `Settings` -> `Environments` -> `New environment`
+2. Create `testpypi` and save rules
+3. Create `pypi` and save stricter rules
+4. Repo -> `Actions` -> verify workflows are visible:
+   - `Publish to TestPyPI`
+   - `Publish to PyPI`
+
+## Verification Checklist
+
+1. TestPyPI side Trusted Publisher entry matches exactly:
+- Owner / Repository / Workflow / Environment (`testpypi`)
+
+2. PyPI side Trusted Publisher entry matches exactly:
+- Owner / Repository / Workflow / Environment (`pypi`)
+
+3. Rehearsal run:
+- Actions -> `Publish to TestPyPI` -> `Run workflow`
+- Confirm publish step succeeds without token
+
+4. Production run:
+- Create GitHub Release as `published`
+- Confirm `Publish to PyPI` workflow succeeds
+
+## Fast Troubleshooting
+
+- Error: `trusted publishing exchange failure` or `invalid-publisher`
+  - Cause: Mismatch in Owner/Repo/Workflow/Environment values
+  - Fix: Copy exact workflow path and environment name from repository settings
+
+- Error: `environment not found`
+  - Cause: GitHub Environment name typo or not created
+  - Fix: Create environment names exactly as `testpypi` and `pypi`
+
+- Error: workflow has no OIDC permission
+  - Cause: Missing `id-token: write`
+  - Fix: Ensure both publish jobs keep OIDC permission block
+
 ## Triggering
 
 - TestPyPI rehearsal:

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ecshin94/CHESS-toolkit/main/assets/logo.png" width="425" alt="CHESSKIT logo"/>
+  <img src="assets/logo.png" width="425" alt="CHESSKIT logo"/>
 </p>
 
 <h1 align="left">CHESSKIT</h1>
