@@ -1,7 +1,15 @@
 """Unit tests for core module."""
 
 import pytest
-from chess.core import info, ensure_dir, abs_path, _pct_bin, fmt_progress, fmt_count
+from chess.core import (
+    info,
+    ensure_dir,
+    abs_path,
+    _pct_bin,
+    fmt_progress,
+    fmt_count,
+    format_elapsed_time,
+)
 
 
 def test_info(capsys):
@@ -9,6 +17,20 @@ def test_info(capsys):
     info("test message")
     captured = capsys.readouterr()
     assert captured.out == "test message\n"
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [
+        (0.0, "00h 00m 00.00s"),
+        (5.2, "00h 00m 05.20s"),
+        (65.23, "00h 01m 05.23s"),
+        (3723.45, "01h 02m 03.45s"),
+        (3599.999, "01h 00m 00.00s"),
+    ],
+)
+def test_format_elapsed_time_always_includes_hours_minutes_seconds(seconds, expected):
+    assert format_elapsed_time(seconds) == expected
 
 
 def test_abs_path():

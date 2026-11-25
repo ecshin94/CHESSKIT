@@ -1,30 +1,26 @@
-"""Quick start example: basic usage of CHESS selection."""
+"""Run build and sample with two edited CHESSKIT YAML configurations.
 
-# Example 1: Generate a preset config
-# $ python -m chesskit --preset build > config_build.yaml
+Usage: python examples/quick_start.py build.yaml sample.yaml
+"""
 
-# Example 2: Load and use featurizer directly
-from chess.featurizers import FeaturizerRegistry
-from chess.core import info
+import argparse
 
-# Create a SevenNet featurizer
-# (requires torch, sevenn installed)
-try:
-    featurizer = FeaturizerRegistry.create(
-        "sevennet",
-        model="7net-0",
-        device="auto",
-        cutoff=6.0,
-    )
-    info(f"Created featurizer: {featurizer.name}, dim={featurizer.embedding_dim}")
-except SystemExit as e:
-    info(f"Could not create featurizer (expected if sevenn not installed): {e}")
-
-# Example 3: Load configuration
 from chess.config import load_config
+from chess.pipelines import build, sample
 
-try:
-    cfg = load_config("config_build.yaml")
-    info(f"Loaded config with mode: {cfg.get('mode')}")
-except FileNotFoundError:
-    info("Config file not found (create with: python -m chesskit --preset build)")
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build_config", help="Build-stage YAML file")
+    parser.add_argument("sample_config", help="Sample-stage YAML file")
+    args = parser.parse_args()
+
+    build_result = build(load_config(args.build_config))
+    sample_config = load_config(args.sample_config)
+    sample_config["paths"]["cache"] = build_result["cache_path"]
+    sample_result = sample(sample_config)
+    print(f"Selected {sample_result['n_selected']} frames")
+
+
+if __name__ == "__main__":
+    main()

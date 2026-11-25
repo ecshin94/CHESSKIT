@@ -5,20 +5,18 @@ from .chess_metrics import (
     prepare_fisherrao_phi_np,
     prepare_fisherrao_phi_torch,
     fisherrao_knn_from_phi,
-    auto_radius_from_nn_fisherrao,
     pairwise_angles_degrees_from_phi,
 )
-
-from .isotropy import (
-    build_force_norm_histograms,
-    l2_histogram_distance_matrix,
-    fisherrao_logmap_vectors,
-    geometry_only_second_moment,
-    isotropy_defect,
-    effective_rank,
-    spectral_coverage_dimension,
-    isotropy_metrics_chess,
-    isotropy_metrics_random_kfold,
+from .hellinger import (
+    prepare_hellinger_u_np,
+    prepare_hellinger_u_torch,
+    hellinger_distance_block,
+    hellinger_pairwise_distance_matrix_block,
+)
+from .fiber_refinement import (
+    FiberRefinement,
+    first_residual_moment,
+    refine_hard_chess_fibers,
 )
 
 __all__ = [
@@ -26,15 +24,12 @@ __all__ = [
     "prepare_fisherrao_phi_np",
     "prepare_fisherrao_phi_torch",
     "fisherrao_knn_from_phi",
-    "auto_radius_from_nn_fisherrao",
     "pairwise_angles_degrees_from_phi",
-    "build_force_norm_histograms",
-    "l2_histogram_distance_matrix",
-    "fisherrao_logmap_vectors",
-    "geometry_only_second_moment",
-    "isotropy_defect",
-    "effective_rank",
-    "spectral_coverage_dimension",
-    "isotropy_metrics_chess",
-    "isotropy_metrics_random_kfold",
+    "prepare_hellinger_u_np",
+    "prepare_hellinger_u_torch",
+    "hellinger_distance_block",
+    "hellinger_pairwise_distance_matrix_block",
+    "FiberRefinement",
+    "first_residual_moment",
+    "refine_hard_chess_fibers",
 ]

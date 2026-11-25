@@ -1,11 +1,11 @@
 """
-SevenNet implementation with HDF5 streaming support — compatible with sevenn>=0.12.0.
+SevenNet implementation with HDF5 streaming support — compatible with sevenn>=0.13.0.
 
 Embeddings are computed frame-by-frame via SevenNet's graph neural network
 and streamed directly to a single HDF5 cache file, keeping peak memory
 usage O(batch_size) regardless of dataset size.
 
-SevenNet 0.12.x API changes versus 0.11.x:
+SevenNet 0.12+ API changes versus 0.11.x:
   - SevenNetGraphDataset._save_meta() now runs Ridge regression on energy labels,
     which fails for unlabeled inference data even with allow_unlabeled=True.
     Solution: bypass SevenNetGraphDataset entirely and call atoms_to_graph directly.
@@ -23,7 +23,7 @@ import inspect
 import os
 import types
 import numpy as np
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 from ..core import info, _pick_device, _pick_devices
 
@@ -68,7 +68,14 @@ def _build_calculator_kwargs(
     enable_flash: bool,
     enable_oeq: bool,
 ) -> dict:
-    """Build SevenNetCalculator kwargs with version-safe argument filtering."""
+    """Build SevenNetCalculator kwargs and fail loudly on unsupported requests."""
+    if sum((bool(enable_cueq), bool(enable_flash), bool(enable_oeq))) > 1:
+        raise ValueError(
+            "SevenNet supports at most one accelerator backend at a time. "
+            f"Received enable_cueq={bool(enable_cueq)}, "
+            f"enable_flash={bool(enable_flash)}, enable_oeq={bool(enable_oeq)}."
+        )
+
     kwargs = {"model": model_name, "device": device}
     if modality is not None:
         kwargs["modal"] = modality
@@ -88,8 +95,10 @@ def _build_calculator_kwargs(
         if name in params:
             kwargs[name] = value
         elif value:
-            info(
-                f"Requested accelerator option '{name}' is not supported by the installed sevenn version. Ignoring it."
+            raise RuntimeError(
+                f"Requested accelerator option '{name}' is not supported by the "
+                "installed sevenn version. CHESSKIT requires sevenn>=0.13.0 "
+                "for current SevenNet accelerator support."
             )
 
     return kwargs
@@ -195,6 +204,83 @@ def _warmup_sevennet_model(model, loader, device, modality: Optional[str]) -> No
         torch.cuda.empty_cache()
 
 
+def _load_sevennet_calculator(
+    model_name: str,
+    device_pref: str,
+    cutoff: float,
+    modality: Optional[str],
+    enable_cueq: bool,
+    enable_flash: bool,
+    enable_oeq: bool,
+    multi_gpu: bool = False,
+) -> Tuple[Any, str, Any]:
+    """Load a SevenNet calculator once and run a synthetic warm-up pass.
+
+    Used by :meth:`SevenNetFeaturizer.preload` so callers can amortize the
+    SevenNet model download + load cost (~30s for 7net-0) across multiple
+    ``featurize_batch`` chunks in repeated inference
+    chunks).
+
+    Args:
+        model_name, device_pref, cutoff, modality, enable_cueq,
+        enable_flash, enable_oeq, and multi_gpu: same as
+            ``sevennet_node_embeddings_impl`` device-selection args.
+
+    Returns:
+        Tuple ``(calc, device_str, primary_dev)`` where ``calc`` is a
+        ``SevenNetCalculator`` with ``model.eval()`` set and warmed up.
+    """
+    import torch
+    from sevenn.calculator import SevenNetCalculator as _SevenNetCalculator
+    from torch_geometric.loader import DataLoader as _TGDataLoader
+    from ase import Atoms as _Atoms
+
+    if multi_gpu:
+        device_str, device_ids = _pick_devices(multi_gpu=True)
+        primary_dev = torch.device(f"cuda:{device_ids[0]}" if device_ids else "cuda")
+    else:
+        device_str = _pick_device() if device_pref == "auto" else device_pref
+        device_ids = None
+        primary_dev = torch.device(device_str)
+        if primary_dev.type == "cuda":
+            primary_dev = _normalize_cuda_device(primary_dev)
+            device_str = str(primary_dev)
+
+    if getattr(primary_dev, "type", None) == "cuda" and torch.cuda.is_available():
+        torch.cuda.set_device(primary_dev)
+        torch.empty(1, device=primary_dev)
+        torch.cuda.synchronize(primary_dev)
+
+    calc_kwargs = _build_calculator_kwargs(
+        _SevenNetCalculator,
+        model_name=model_name,
+        device=str(primary_dev),
+        modality=modality,
+        enable_cueq=enable_cueq,
+        enable_flash=enable_flash,
+        enable_oeq=enable_oeq,
+    )
+    calc = _SevenNetCalculator(**calc_kwargs)
+    calc.model.eval()
+
+    # Synthetic warm-up pass on a single-atom dummy structure so cuEq /
+    # flashTP backend conversions happen before the first real chunk.
+    try:
+        dummy = _Atoms(
+            "H", positions=[[0.0, 0.0, 0.0]], cell=[1.0, 1.0, 1.0], pbc=True
+        )
+        graph_list = _build_graph_list([dummy], cutoff)
+        loader = _TGDataLoader(
+            graph_list, batch_size=1, shuffle=False, num_workers=0
+        )
+        _warmup_sevennet_model(calc.model, loader, primary_dev, modality)
+    except Exception as exc:
+        info(f"SevenNet warm-up skipped: {exc}")
+
+    info(f"SevenNet calculator loaded on {device_str}.")
+    return calc, device_str, primary_dev
+
+
 def _parse_mp_inference_worker_args(*worker_args):
     """Normalize ``mp.spawn`` argument layout.
 
@@ -277,8 +363,29 @@ def _build_graph_list(
     return graph_list
 
 
+def _read_frame_forces_or_nan(atoms, n_atoms: int) -> np.ndarray:
+    """Read per-atom forces from ASE metadata, or return NaNs when unavailable."""
+    F_frame = None
+    try:
+        F_raw = atoms.get_forces(apply_constraint=False)
+        if F_raw is not None and F_raw.size > 0:
+            F_frame = np.asarray(F_raw, dtype=np.float32)
+    except Exception:
+        pass
+
+    if F_frame is None:
+        for fkey in ("forces", "force", "Forces", "Force", "y_force"):
+            if fkey in getattr(atoms, "arrays", {}):
+                F_frame = np.asarray(atoms.arrays[fkey], dtype=np.float32)
+                break
+
+    if F_frame is None or F_frame.shape != (int(n_atoms), 3):
+        return np.full((int(n_atoms), 3), np.nan, dtype=np.float32)
+    return F_frame.astype(np.float32, copy=False)
+
+
 def _mp_inference_worker(rank: int, *worker_args) -> None:
-    """Worker function for multi-GPU SevenNet inference (sevenn>=0.12.0).
+    """Worker function for multi-GPU SevenNet inference (sevenn>=0.13.0).
     """
     import os as _os
     import types as _types
@@ -393,24 +500,7 @@ def _mp_inference_worker(rank: int, *worker_args) -> None:
                 for fi, n_atoms in enumerate(counts):
                     frame_counts.append(n_atoms)
                     at = frames[frame_offset + fi]
-                    F_frame = None
-                    try:
-                        F_raw = at.get_forces(apply_constraint=False)
-                        if F_raw is not None and F_raw.size > 0:
-                            F_frame = F_raw.astype(_np.float32)
-                    except Exception:
-                        pass
-                    if F_frame is None:
-                        for fkey in ("forces", "force", "Forces", "Force"):
-                            if fkey in getattr(at, "arrays", {}):
-                                F_frame = at.arrays[fkey].astype(_np.float32)
-                                break
-                    if F_frame is None:
-                        raise RuntimeError(
-                            f"[SevenNet worker {rank}] No forces in frame "
-                            f"{frame_lo + frame_offset + fi}."
-                        )
-                    F_chunks.append(F_frame)
+                    F_chunks.append(_read_frame_forces_or_nan(at, int(n_atoms)))
 
                 E_chunks.append(H)
                 frame_offset += len(counts)
@@ -456,8 +546,10 @@ def sevennet_node_embeddings_impl(
     enable_flash: bool = False,
     enable_oeq: bool = False,
     multi_gpu: bool = False,
-    gpu_ids: Optional[List[int]] = None,
     batch_size: int = 32,
+    preloaded_calc=None,
+    preloaded_device_str: Optional[str] = None,
+    preloaded_device=None,
 ) -> Tuple[List[int], str]:
     """
     Compute SevenNet node embeddings and write to an HDF5 file.
@@ -479,7 +571,6 @@ def sevennet_node_embeddings_impl(
         enable_flash: Use flashTP backend when supported by sevenn.
         enable_oeq:   Use OpenEquivariance backend when supported by sevenn.
         multi_gpu:    Spawn one worker process per GPU.
-        gpu_ids:      Specific GPU indices (None = all available).
         batch_size:   Number of frames per DataLoader batch (per worker in multi-GPU mode).
 
     Returns:
@@ -489,7 +580,7 @@ def sevennet_node_embeddings_impl(
 
     Writes h5_path with:
         - "E": float32 (N_atoms, 64) — z-score normalised per-atom embeddings.
-        - "F": float32 (N_atoms, 3)  — per-atom forces (from input ASE frames).
+        - "F": float32 (N_atoms, 3)  — per-atom forces from input ASE frames, NaN where unavailable.
         - "frame_counts": int64 (N_frames,) — atoms per frame.
 
     Embedding details:
@@ -510,13 +601,31 @@ def sevennet_node_embeddings_impl(
         from ase.io import write as _ase_write
     except ImportError as e:
         raise ImportError(
-            "SevenNet requires torch, sevenn>=0.12.0, torch_geometric, ase, and h5py. "
-            "Install with: pip install torch torch_geometric 'sevenn>=0.12.0' ase h5py"
+            "SevenNet requires torch, sevenn>=0.13.0, torch_geometric, ase, and h5py. "
+            "Install with: pip install torch torch_geometric 'sevenn>=0.13.0' ase h5py"
         ) from e
 
     # ── Device selection ────────────────────────────────────────────────────
-    if multi_gpu:
-        device_str, device_ids = _pick_devices(multi_gpu=True, gpu_ids=gpu_ids)
+    # Initialize `calc` so all branches below treat it as a local variable.
+    # Without this, callers that hit the elif/else branches (e.g. KME build
+    # which invokes `featurize` without preloading) would hit
+    # UnboundLocalError on `if calc is None:` further down.
+    calc = None
+    if preloaded_calc is not None:
+        # Reuse pre-loaded calculator and device state. This path skips the
+        # model load + warmup so callers can amortize ~30s of SevenNet init
+        # cost across multiple featurize_batch() calls.
+        calc = preloaded_calc
+        if preloaded_device is not None:
+            primary_dev = preloaded_device
+        else:
+            primary_dev = torch.device(str(preloaded_device_str or "cpu"))
+        device_str = preloaded_device_str or str(primary_dev)
+        device_ids = None
+        multi_gpu = False
+        info(f"Using preloaded SevenNet calculator on {device_str}.")
+    elif multi_gpu:
+        device_str, device_ids = _pick_devices(multi_gpu=True)
         info(f"SevenNet inference will use {len(device_ids)} GPU device(s): {device_ids}.")
         primary_dev = torch.device(f"cuda:{device_ids[0]}" if device_ids else "cuda")
     else:
@@ -547,7 +656,7 @@ def sevennet_node_embeddings_impl(
         ]
         frame_splits = [(lo, hi) for lo, hi in frame_splits if lo < hi]
         actual_n = len(frame_splits)
-        used_gpu_ids = device_ids[:actual_n]
+        selected_device_ids = device_ids[:actual_n]
         shard_paths = [
             os.path.join(work_dir, f"_sevnn_shard_{i}.h5") for i in range(actual_n)
         ]
@@ -561,13 +670,13 @@ def sevennet_node_embeddings_impl(
         )
 
         info(
-            f"Launching {actual_n} SevenNet worker process(es) across GPUs {used_gpu_ids}. "
+            f"Launching {actual_n} SevenNet worker process(es) across GPUs {selected_device_ids}. "
             f"Approximate shard size: {shard_size} frame(s) per worker."
         )
         mp.spawn(
             _mp_inference_worker,
             args=(
-                used_gpu_ids,
+                selected_device_ids,
                 frame_splits,
                 tmp_xyz,
                 shard_paths,
@@ -623,18 +732,19 @@ def sevennet_node_embeddings_impl(
             torch.empty(1, device=primary_dev)
             torch.cuda.synchronize(primary_dev)
 
-        calc_kwargs = _build_calculator_kwargs(
-            _SevenNetCalculator,
-            model_name=model_name,
-            device=str(primary_dev),
-            modality=modality,
-            enable_cueq=enable_cueq,
-            enable_flash=enable_flash,
-            enable_oeq=enable_oeq,
-        )
-        calc = _SevenNetCalculator(**calc_kwargs)
-        calc.model.eval()
-        _warmup_sevennet_model(calc.model, loader, primary_dev, modality)
+        if calc is None:
+            calc_kwargs = _build_calculator_kwargs(
+                _SevenNetCalculator,
+                model_name=model_name,
+                device=str(primary_dev),
+                modality=modality,
+                enable_cueq=enable_cueq,
+                enable_flash=enable_flash,
+                enable_oeq=enable_oeq,
+            )
+            calc = _SevenNetCalculator(**calc_kwargs)
+            calc.model.eval()
+            _warmup_sevennet_model(calc.model, loader, primary_dev, modality)
         info(f"Running SevenNet inference on {primary_dev}.")
 
         frame_counts: List[int] = []
@@ -657,24 +767,7 @@ def sevennet_node_embeddings_impl(
                     for fi, n_atoms in enumerate(counts):
                         frame_counts.append(n_atoms)
                         at = ext_frames[frame_offset + fi]
-                        F_frame = None
-                        try:
-                            F_raw = at.get_forces(apply_constraint=False)
-                            if F_raw is not None and F_raw.size > 0:
-                                F_frame = F_raw.astype(np.float32)
-                        except Exception:
-                            pass
-                        if F_frame is None:
-                            for fkey in ("forces", "force", "Forces", "Force"):
-                                if fkey in getattr(at, "arrays", {}):
-                                    F_frame = at.arrays[fkey].astype(np.float32)
-                                    break
-                        if F_frame is None:
-                            raise RuntimeError(
-                                f"No per-atom forces found in frame {frame_offset + fi}. "
-                                "Expected 'forces' / 'force' in atoms.arrays or via get_forces()."
-                            )
-                        F_chunks.append(F_frame)
+                        F_chunks.append(_read_frame_forces_or_nan(at, int(n_atoms)))
 
                     E_chunks.append(H)
                     frame_offset += len(counts)
@@ -710,6 +803,8 @@ def sevennet_node_embeddings_impl(
             chunks=(chunk_rows, 3), compression="lzf",
         )
         h5.create_dataset("frame_counts", data=np.array(frame_counts, dtype=np.int64))
+        h5.create_dataset("embedding_mu", data=mu.reshape(-1).astype(np.float32))
+        h5.create_dataset("embedding_sd", data=sd.reshape(-1).astype(np.float32))
 
     info(
         f"SevenNet embeddings written: {E_norm.shape[0]} atom(s) across {n_frames} frame(s) to {h5_path}"
@@ -717,4 +812,4 @@ def sevennet_node_embeddings_impl(
     return frame_counts, dev_str
 
 
-__all__ = ["sevennet_node_embeddings_impl"]
+__all__ = ["sevennet_node_embeddings_impl", "_load_sevennet_calculator"]

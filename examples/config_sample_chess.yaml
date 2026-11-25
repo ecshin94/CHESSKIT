@@ -10,9 +10,17 @@ paths:
   # Output directory for report and plots
   report_dir: report
 
-chess:
-  # Metric, currently fisherrao only
+# Optional sample-compute controls. No featurizer inference is run here.
+featurizer:
+  config:
+    # true uses all visible CUDA GPUs for BoE assignment, frame-local histograms, and FPS
+    multi_gpu: false
+
+sample:
+  # BoE metric: fisherrao | hellinger
   metric: fisherrao
+  # FPS is the only supported selector.
+  selector: fps
   # Number of BoE codebook clusters
   k_boe: 144
   # Distance compute block size
@@ -24,26 +32,28 @@ chess:
   boe_batch_size: 50000
   # Atom-to-codebook assignment batch size
   assign_batch: 200000
+  # Device for hard/soft BoE assignment; auto/cuda permits frame-sharded multi-GPU
+  boe_compute_device: auto  # auto | cpu | cuda[:N] | mps
+  # Soft CHESS: enable soft (softmax-style) assignment from atoms to codebook
+  soft_chess: false
+  soft_keep_mass: 0.99       # retain this cumulative probability mass per atom
+  soft_target_leakage: 0.05  # target mean probability outside the nearest codeword
+  soft_top_m: 16             # nearest codewords included in the softmax
+  soft_subsample_atoms: 100000
+  soft_bisect_tol: 0.001
   # Random seed for sampling
   seed: 42
+  # Number of sampling folds (1 = single run; >1 uses seed, seed+1, ... and reports mean±std)
+  n_folds: 1
+  # 0: Hard CHESS only; 1: refine every non-singleton Hard-CHESS fiber
+  moment: 0
+  # Complete-linkage threshold for first-residual-moment refinement
+  epsilon_R: 0.0
 
 misc:
-  # Global random seed
-  seed: 42
   # Save plots: true | false
   plot_graphs: true
+  # Save selected_indices.dat / kcenter_radius.dat companion text files
+  save_dat_files: true
   # JSON report filename under paths.report_dir, null disables
   result_json: result.json
-
-  # Geometry-only isotropy analysis (CHESS vs random)
-  isotropy:
-    # Enable isotropy analysis: true | false
-    enabled: false
-    # Fisher-Rao k-NN neighborhood size
-    n_neighbors: 16
-    # Number of random baseline folds
-    n_folds: 3
-    # Max isotropy samples, int or "full"
-    max_samples: full
-    # Random seed for isotropy folds
-    seed: 42

@@ -11,21 +11,25 @@ Scope:
 Important:
 - Presets are starting templates, not the full configuration reference.
 - Sample mode is cache-only. It does not run a featurizer.
-- In the current implementation, the CHESS sample pipeline uses the Fisher-Rao path.
+- Sample mode supports Fisher–Rao CHESS, Hellinger CHESS, and cache-only KME FPS.
 
 ## Presets
 
 Available presets:
 - `sevennet-build`: build HDF5 embeddings from extxyz using SevenNet
 - `wacsf-build`: build HDF5 embeddings from extxyz using wACSF
+- `kme-build`: build KME-RFF frame vectors on top of a base atomic featurizer
 - `chess-sample`: sample frames from an existing HDF5 cache
+- `kme-sample`: sample frames by exact L2 FPS over cached `X_frame`
 
 Generate them with:
 
 ```bash
 python -m chesskit --preset sevennet-build > config_build_sevennet.yaml
 python -m chesskit --preset wacsf-build > config_build_wacsf.yaml
+python -m chesskit --preset kme-build > config_build_kme.yaml
 python -m chesskit --preset chess-sample > config_sample.yaml
+python -m chesskit --preset kme-sample > config_sample_kme.yaml
 ```
 
 ## Top-Level Keys
@@ -34,7 +38,7 @@ Top-level keys recognized by the current code:
 - `mode`
 - `paths`
 - `featurizer`
-- `chess`
+- `sample`
 - `misc`
 
 ## Mode
@@ -64,10 +68,10 @@ Purpose:
 
 Required keys:
 - `paths.cache`
-- `chess`
+- `sample`
 
 Important:
-- `featurizer` is ignored in sample mode.
+- Sample mode does not run a featurizer; it reads optional compute controls from `featurizer.config`.
 - `paths.cache` must match the cache written during build mode.
 
 ## `paths` Section
@@ -101,14 +105,14 @@ paths:
 
 ### `paths.report_dir`
 - Type: string
-- Used in: sample mode, optionally in docs/workflows for build outputs
-- Meaning: report/plot output directory
+- Used in: build mode when `misc.result_json` is enabled and sample mode
+- Meaning: JSON report output directory in build mode; report/plot output directory otherwise
 - Default in sample mode if omitted: `./report`
 
-### `paths.out_indices`, `paths.out_extxyz`, `paths.out_extxyz_remaining`
-- Present in some presets/docs
-- Current status: not consumed by the current build/sample pipeline code paths shown here
-- Recommendation: treat as reserved for future/adjacent workflows unless wired elsewhere
+### Removed build keys
+- `paths.out_indices`, `paths.out_extxyz`, and `paths.out_extxyz_remaining` are no longer accepted in `mode: build`.
+- `misc.seed`, `misc.plot_graphs`, and `misc.save_dat_files` are sample-stage settings and are likewise rejected in `mode: build`.
+- For build-stage JSON output, use only `misc.result_json`; KME's random-feature seed remains `featurizer.config.seed`.
 
 ## `featurizer` Section
 
@@ -118,7 +122,7 @@ Schema:
 
 ```yaml
 featurizer:
-  name: sevennet | wacsf
+  name: sevennet | wacsf | kme
   config:
     ...
 ```
@@ -129,6 +133,82 @@ featurizer:
 - Allowed values in current code:
   - `sevennet`
   - `wacsf`
+  - `kme`
+
+## KME Build Config
+
+Used when:
+
+```yaml
+featurizer:
+  name: kme
+```
+
+Supported keys under `featurizer.config`:
+
+### `base_name`
+- Type: string
+- Allowed values: `sevennet`, `wacsf`
+- Meaning: atomic featurizer used before KME aggregation
+
+### `base_config`
+- Type: mapping
+- Meaning: forwarded to the selected base featurizer
+
+### `rff_dim`
+- Type: int
+- Default: `128`
+- Meaning: random Fourier feature dimension for frame vectors
+
+### `sigma_scale`
+- Type: float
+- Default: `1.0`
+- Meaning: kernel bandwidth scaling factor for KME-RFF
+
+### `subsample_atoms`
+- Type: int
+- Default: `100000`
+- Meaning: atom subsample size used to fit KME statistics
+
+### `block_size`
+- Type: int
+- Default: `200000`
+- Meaning: block size used during KME transform
+
+### `frame_chunk_size`
+- Type: int
+- Default: `50000`
+- Meaning: number of frames processed per cache write chunk
+
+### `compute_device`
+- Type: string
+- Default: `auto`
+- Allowed values: `auto`, `cpu`, `cuda`, `cuda:N`, `mps`
+- Meaning: device for KME random-Fourier-feature projection and per-frame pooling. `auto` selects CUDA, then MPS, then NumPy/CPU. The cache remains the same HDF5 `X_frame` dataset regardless of this setting.
+
+### `seed`
+- Type: int
+- Default: `42`
+- Meaning: random seed for KME-RFF initialization
+
+## Hard-CHESS Fiber Refinement
+
+### `sample.moment`
+- Type: int or string
+- Default: `0`
+- Allowed values:
+  - `0`: return the Hard-CHESS FPS skeleton without fiber refinement
+  - `1`: refine every non-singleton Hard-CHESS Voronoi fiber using the first residual moment
+  - `1 random`: run the same moment refinement and additionally draw a size-matched random baseline independently from each full fiber
+- Constraint: `moment: 1` and `moment: 1 random` require `sample.metric: fisherrao` and `sample.soft_chess: false`. KME, Hellinger, Soft CHESS, and `moment: 2` are not supported.
+- Meaning: each atom is hard-assigned to its nearest BoE codeword and each frame is represented by `sum_i (z_i-c_a) / n_f` in every codeword block. Singleton fibers remain unchanged. In non-singleton fibers, the Hard-CHESS center is retained and other complete-linkage clusters contribute one medoid.
+- Random baseline: both outputs retain all M0 Hard-CHESS centers. Within every fiber, count only the additional M1 representatives (excluding its fixed M0 center), then uniformly sample that many structures without replacement from all other members of the fiber. Candidates are not filtered against the M1 set, so overlap is allowed. Sampling uses `sample.seed`. With `paths.input`, the baseline is exported to `selected_random.extxyz` or `<paths.output base>_random.<ext>`.
+
+### `sample.epsilon_R`
+- Type: float
+- Default: `0.0`
+- Used when: `sample.moment: 1`
+- Meaning: complete-linkage distance threshold in flattened first-residual-moment space. Smaller values retain more medoids.
 
 ## SevenNet Build Config
 
@@ -165,27 +245,25 @@ Supported keys under `featurizer.config`:
 - Type: bool
 - Default: `false`
 - Meaning: request cuEquivariance backend for SevenNet inference when supported by installed `sevenn`
+- Note: mutually exclusive with `enable_flash` and `enable_oeq`
 
 ### `enable_flash`
 - Type: bool
 - Default: `false`
 - Meaning: request flashTP backend for SevenNet inference when supported by installed `sevenn`
+- Note: mutually exclusive with `enable_cueq` and `enable_oeq`
 
 ### `enable_oeq`
 - Type: bool
 - Default: `false`
 - Meaning: request OpenEquivariance backend for SevenNet inference when supported by installed `sevenn`
-- Note: on `sevenn==0.12.1`, this option may be ignored because `SevenNetCalculator` may not expose `enable_oeq` yet
+- Note: requires `sevenn>=0.13.0`; SevenNet documents OpenEquivariance support as experimental
+- Note: mutually exclusive with `enable_cueq` and `enable_flash`
 
 ### `multi_gpu`
 - Type: bool
 - Default: `false`
 - Meaning: enable multi-GPU DataParallel path
-
-### `gpu_ids`
-- Type: list[int] or null
-- Default: `null`
-- Meaning: GPUs to use when `multi_gpu: true`
 
 ### `batch_size`
 - Type: int
@@ -228,20 +306,40 @@ Supported keys under `featurizer.config`:
 - Default: `64`
 - Meaning: progress logging interval for frame batches
 
-## `chess` Section
+## `sample` Section
 
 Used in sample mode.
 
 Current implementation status:
-- Sample pipeline reads `chess` config and runs the Fisher-Rao CHESS path.
+- Sample pipeline reads `sample` config and supports Fisher-Rao CHESS, Hellinger CHESS, cache-only KME selection, and optional first-moment Hard-CHESS fiber refinement.
+- Legacy top-level `chess` is rejected.
 
 Keys currently consumed by sample pipeline:
 
 ### `metric`
 - Type: string
 - Default: `fisherrao`
-- Allowed values: `fisherrao`, `fisher-rao`, `fr`
-- Meaning: sample metric selector for current Fisher-Rao path
+- Allowed values: `fisherrao`, `hellinger`, `kme`
+- Meaning: sample metric selector
+- Note: `kme` requires build cache dataset `X_frame`
+- Legacy aliases (`fisher-rao`, `fr`, `euclidean`, `euc`, `l2`, `fps`) are rejected.
+
+### `moment`
+- Type: int or string
+- Default: `0`
+- Allowed values: `0`, `1`, `1 random`
+- Meaning: select Hard CHESS only (`0`), apply first-moment refinement to all non-singleton hard fibers (`1`), or additionally export a fiber-wise size-matched random baseline (`1 random`).
+
+### `epsilon_R`
+- Type: float
+- Default: `0.0`
+- Meaning: complete-linkage threshold for `moment: 1` refinement.
+
+### `selector`
+- Type: string
+- Default: `fps`
+- Allowed value: `fps`
+- Meaning: subset construction method. The current sample pipeline is FPS-only.
 
 ### `k_select`
 - Type: int
@@ -263,15 +361,48 @@ Keys currently consumed by sample pipeline:
 - Default: `200000`
 - Meaning: atom-to-codebook assignment batch size
 
-### `sample_frames`
-- Type: int
-- Default: `4096`
-- Meaning: number of frames subsampled for auto-radius estimation
+### `boe_compute_device`
+- Type: string
+- Default: `auto`
+- Allowed values: `auto`, `cpu`, `cuda`, `cuda:N`, `mps`
+- Meaning: device for hard- or Soft-CHESS atom-to-codeword assignment and histogram accumulation. `auto` selects CUDA, then MPS, then NumPy/CPU. It does not change the HDF5 output.
+- Multi-GPU: when `featurizer.config.multi_gpu: true` and two or more CUDA GPUs are visible, contiguous frames are atom-balanced across GPUs. Each GPU performs assignment and builds its frame-local histogram; the final result is concatenated in frame order without an all-reduce.
+- Fallback: a multi-GPU out-of-memory error retries on one device; a subsequent accelerator out-of-memory error retries the complete histogram calculation on NumPy/CPU.
 
-### `batch_ref`
+### `soft_chess`
+- Type: bool
+- Default: `false`
+- Meaning: enable Gaussian soft assignment over the nearest codewords. When false, each atom contributes exactly one count to its nearest codeword.
+
+### `soft_target_leakage`
+- Type: float
+- Default: `0.05`
+- Range: `0 <= value < 1 - 1 / effective_top_m`
+- Meaning: target value used to fit the Gaussian bandwidth `sigma`. Leakage is measured before `soft_keep_mass` truncation as `mean(1 - q_nearest)`, where `q_nearest` is the probability of the nearest codeword.
+
+### `soft_top_m`
 - Type: int
-- Default: `1024`
-- Meaning: reference pool size for nearest-neighbor radius estimation
+- Default: `16`
+- Range: positive integer
+- Meaning: number of nearest codewords included in each atom's softmax. The effective value is clipped to `k_boe`. Setting it to `1` gives hard assignment and requires zero target leakage.
+
+### `soft_keep_mass`
+- Type: float
+- Default: `0.99`
+- Range: `0 < value <= 1`
+- Meaning: after the top-m softmax, retain the smallest nearest-codeword prefix whose cumulative probability reaches this value, zero the rest, and renormalize.
+
+### `soft_subsample_atoms`
+- Type: int
+- Default: `100000`
+- Range: positive integer
+- Meaning: maximum deterministic, evenly spaced atom subsample used for bandwidth fitting. The final histogram still uses every atom.
+
+### `soft_bisect_tol`
+- Type: float
+- Default: `0.001`
+- Range: positive
+- Meaning: absolute leakage tolerance used by bandwidth bisection.
 
 ### `block_size`
 - Type: int
@@ -281,11 +412,10 @@ Keys currently consumed by sample pipeline:
 ### `radius_stop`
 - Type: float
 - Default: `0.0`
-- Meaning: Fisher-Rao radius threshold for early termination
+- Meaning: metric-specific FPS radius threshold for early termination
 - Behavior:
-  - When `k_select` is numeric: radius_stop is ignored; selection stops when k frames are selected
-  - When `k_select: all`: used as stopping criterion; selection stops when the expansion radius reaches this value
-- Note: only used when `k_select: all`; ignored for numeric k_select values
+  - **Explicit numeric `k_select`** always wins: `radius_stop` is ignored. Selection stops when `k_select` frames are picked.
+  - **`k_select` omitted (= `all`)**: `radius_stop` is honoured and can terminate FPS early.
 
 ### `seed`
 - Type: int
@@ -297,60 +427,19 @@ Keys currently consumed by sample pipeline:
 Sample mode may also read GPU settings for distributed distance calculations.
 
 Read path priority:
-- `featurizer.config.multi_gpu` and `featurizer.config.gpu_ids`
+- `featurizer.config.multi_gpu`; when enabled, all visible CUDA GPUs are selected automatically
 
 Practical note:
-- Sample mode does not run featurization, but it may still use GPU settings for metric computations.
+- Sample mode does not run featurization, but it uses this setting for Hard/Soft BoE assignment, frame-sharded histogram accumulation, and FPS distance calculations.
+- Multi-GPU BoE computation requires `boe_compute_device: auto` or `cuda`. Explicit `cpu`, `mps`, or `cuda:N` keeps assignment on the requested single backend.
 
 ## `misc` Section
 
 Common keys used by current code:
-- `seed`: fallback random seed used by sample-stage selection and isotropy baseline
+- `seed`: fallback random seed used by sample-stage selection
 - `plot_graphs`: enable/disable plotting outputs in sample stage
-- `result_json`: JSON file name saved under `paths.report_dir` for both build/sample results (`null` disables)
-
-## `misc.isotropy` Section
-
-Controls the local Fisher-Rao isotropy analysis that compares CHESS selection against random baselines on FR k-NN neighborhoods in Riemann normal coordinates (RNC). Current pipeline output is geometry-only (defect, effective rank, `D_0.90`, `D_0.95`, cumulative explained variance).
-
-### `misc.isotropy.enabled`
-- Type: bool
-- Default: `false`
-- Meaning: enable isotropy defect computation after CHESS selection
-
-### `misc.isotropy.n_neighbors`
-- Type: int
-- Default: `16`
-- Meaning: number of Fisher-Rao nearest neighbors used for local isotropy tensors
-
-### `misc.isotropy.n_folds`
-- Type: int
-- Default: `5`
-- Meaning: number of random-sampling folds for baseline comparison
-
-### `misc.isotropy.chunk_size`
-- Type: int
-- Default: `4096`
-- Meaning: torch post-processing chunk size
-
-### `misc.isotropy.compile_torch`
-- Type: bool
-- Default: `true`
-- Meaning: enable torch compile path where supported
-
-### `misc.isotropy.max_samples`
-- Type: int or `"full"`
-- Default: `2000`
-- Meaning: maximum number of frames used in FR-local isotropy computation; when the selected set exceeds this value, a random subsample of size `max_samples` is drawn before k-NN analysis to keep runtime and memory bounded. Set `max_samples: "full"` to disable this isotropy-only subsampling and use the full selected/random frame set.
-
-### Isotropy backend note
-- Isotropy k-NN uses a fixed fast heuristic path (`approx`), backed by torch (GPU when available) or NumPy as fallback.
-- With `multi_gpu: true`, random-baseline isotropy folds are also distributed across the visible GPUs when possible.
-
-### `misc.isotropy.seed`
-- Type: int
-- Default: falls back to `chess.seed`
-- Meaning: random seed for random baseline folds
+- `cache_dft_labels` (build only, default `false`): retain reference `F`, `energy_per_atom`, `dft_energy`, `dft_forces`, and `dft_stress` in the HDF5 cache. The embedding `E`, `frame_counts`, and KME `X_frame` are retained regardless.
+- `result_json`: JSON file name saved under `paths.report_dir` for build/sample results (`null` disables)
 
 ## Recommended Minimal Configs
 
@@ -389,31 +478,18 @@ mode: sample
 paths:
   cache: cache/all_embeddings.h5
   report_dir: report
-chess:
+sample:
   k_select: 128
   k_boe: 64
-  sample_frames: 4096
-  batch_ref: 1024
   block_size: 200000
   boe_batch_size: 50000
   assign_batch: 200000
   seed: 42
 
 misc:
-  seed: 42
   plot_graphs: true
   result_json: result.json
-  isotropy:
-    enabled: true
-    n_neighbors: 16
-    n_folds: 5
-    max_samples: 2000
-    seed: 42
 ```
-
-### `misc.isotropy`
-
-See the `misc.isotropy` section above for the current key set and backend behavior.
 
 ## Common Mistakes
 

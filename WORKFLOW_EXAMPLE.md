@@ -31,11 +31,7 @@ featurizer:
     cutoff: 6.0
     batch_size: 32
     multi_gpu: false
-    gpu_ids: null
 
-misc:
-  seed: 42
-  plot_graphs: true
 ```
 
 ### config_build_wacsf.yaml - Build Configuration (wACSF)
@@ -69,9 +65,6 @@ featurizer:
     device: auto
     batch_size: 64
 
-misc:
-  seed: 42
-  plot_graphs: true
 ```
 
 ### config_sample_chess.yaml - Sample Configuration (cache-only)
@@ -86,9 +79,10 @@ paths:
 
 mode: sample
 
-chess:
+sample:
   # Number of frames to select
   k_select: 128
+  selector: fps
   
   # Bag-of-Embeddings codebook size
   k_boe: 64
@@ -101,26 +95,14 @@ chess:
   
   # k-Center algorithm parameters
   block_size: 200000      # Block size for distance computation
-  
-  # Radius estimation parameters
-  sample_frames: 4096     # Number of frames to sample for auto-radius
-  batch_ref: 1024         # Reference set size for NN search
+  moment: 0               # 0=Hard CHESS, 1=first-moment non-singleton fiber refinement
+  epsilon_R: 0.0          # complete-linkage threshold when moment=1
   
   seed: 42
 
 misc:
-  seed: 42
   plot_graphs: true
   result_json: result.json
-
-  # Isotropy defect analysis (CHESS vs random baseline)
-  # Exact FR k-NN uses torch (CUDA when available) or NumPy.
-  isotropy:
-    enabled: true
-    n_neighbors: 16
-    n_folds: 5
-    max_samples: 2000   # or "full" to use the full selected/random subset
-    seed: 42
 ```
 
 ### 0. Generate templates quickly
@@ -156,6 +138,21 @@ Important:
 - `config_sample_chess.yaml` must point to the exact same HDF5 cache path produced during build.
 - Sample mode is cache-only; it does not rerun SevenNet or wACSF.
 - Current implementation uses the Fisher-Rao CHESS path in sample mode.
+- Set `sample.moment: 1` to refine every non-singleton Hard-CHESS fiber using
+  first residual moments. This requires `sample.soft_chess: false`; `moment: 2`
+  is not supported. Control the refinement count with `sample.epsilon_R`.
+
+Soft CHESS (new):
+- You can enable "soft" CHESS histogram assignment via `sample.soft_chess: true`.
+- When enabled the pipeline auto-estimates an RBF bandwidth sigma so that the
+  pre-truncation empirical leakage `mean(1 - q_nearest)` matches
+  `sample.soft_target_leakage` (default 0.05).
+- To reduce cost the soft assignment computes a softmax over only the nearest
+  `sample.soft_top_m` centers per atom (default 16). See `examples/config_sample_chess.yaml`.
+- `sample.soft_keep_mass` then truncates the smallest nearest-center prefix that
+  reaches the requested probability mass and renormalizes it.
+- `sample.boe_compute_device: auto` accelerates the top-m softmax and histogram
+  accumulation on CUDA/MPS when available; HDF5 cache contents are unchanged.
 
 ### 4a. Run via Python API
 
@@ -247,13 +244,11 @@ result = subprocess.run(
 │   └── wacsf_embeddings.h5     ← Built by build()
 ├── report/                      ← Created by sample()
 │   ├── radius_history.png       ← Radius convergence plot
-│   ├── radius_history.txt       ← Radius values
-│   ├── isotropy_geometry_cumulative_variance.dat         ← Geometry-only cumulative-variance data
-│   ├── isotropy_geometry_cumulative_variance_random_01.png ← CHESS vs random fold 1
-│   ├── isotropy_geometry_cumulative_variance_random_02.png ← CHESS vs random fold 2
-│   ├── result.json                     ← Summary of key inputs/outputs in JSON
-│   ├── F_entropy_*.png          ← Force entropy plots
-│   └── F_entropy_*.txt          ← Entropy values
+│   ├── radius_history.dat       ← Radius values
+│   ├── pca_selected_atoms.png   ← Selected-frame atomic environments
+│   ├── pca_remaining_atoms.png  ← Remaining-frame atomic environments
+│   ├── selected_indices.dat     ← Selected frame indices
+│   └── result.json              ← Summary of key inputs/outputs in JSON
 └── .chess.log                   ← Optional logging
 ```
 
@@ -273,7 +268,7 @@ Energy per atom cached for 5432/5432 frame(s).
 Cache written: cache/wacsf_embeddings.h5
 Next step: run sample mode with this cache
 Build result JSON saved: report/result.json
-Total elapsed time (build): 2m 47.23s
+Total elapsed time (build): 00h 02m 47.23s
 
 === STEP 2: Running selection ===
 Sample stage started
@@ -295,17 +290,11 @@ Fisher-Rao selection (k-center, k_select=128)
 
 Generating output plots and reports:
   → radius_history.png
-  → F_entropy_selected.png (force entropy analysis)
-  
-Isotropy defect analysis (5-fold CHESS vs random baseline)
-  fold 1/5: CHESS mean_var_defect = 0.0234
-  fold 2/5: CHESS mean_var_defect = 0.0198
-  ...
-  fold 5/5: CHESS mean_var_defect = 0.0156
-  random_baseline mean_var_defect = 0.0421 (±0.0032)
+  → pca_selected_atoms.png
+  → pca_remaining_atoms.png
 
 Sample result JSON saved: report/result.json
-Total elapsed time (sample): 1m 05.23s
+Total elapsed time (sample): 00h 01m 05.23s
 
 Selected frame indices:
 [4231, 1523, 3421, 212, 4019, ..., 2103]

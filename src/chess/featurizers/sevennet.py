@@ -26,7 +26,7 @@ class SevenNetFeaturizer(Featurizer):
     Requirements:
         - torch (>=1.13.0)
         - torch_geometric (>=2.2.0)
-        - sevenn (>=0.1.0)
+        - sevenn (>=0.13.0)
         - ase (>=3.22.0)
     
     Args:
@@ -41,7 +41,6 @@ class SevenNetFeaturizer(Featurizer):
         enable_flash: Enable flashTP inference backend when supported
         enable_oeq: Enable OpenEquivariance inference backend when supported
         multi_gpu: Enable multi-GPU DataParallel mode (default: False)
-        gpu_ids: Specific GPU indices to use (e.g., [0, 1, 2]) or None for all
         batch_size: DataLoader batch size (int) or "auto" for heuristic tuning
     """
     
@@ -55,7 +54,6 @@ class SevenNetFeaturizer(Featurizer):
         enable_flash: bool = False,
         enable_oeq: bool = False,
         multi_gpu: bool = False,
-        gpu_ids: Optional[List[int]] = None,
         batch_size: Union[int, str] = 32,
     ):
         self.model_name = str(model)
@@ -66,11 +64,18 @@ class SevenNetFeaturizer(Featurizer):
         self.enable_flash = bool(enable_flash)
         self.enable_oeq = bool(enable_oeq)
         self.multi_gpu = bool(multi_gpu)
-        self.gpu_ids = gpu_ids if gpu_ids is None else list(gpu_ids)
         self.batch_size = batch_size
 
         # Auto-detected after first successful featurize() run from HDF5 E.shape[1].
         self._embedding_dim: Optional[int] = None
+
+        # Cached calculator populated by preload() and reused by featurize_batch().
+        # Holding the calculator across chunks amortizes the SevenNet model load
+        # (~30s per cold start for 7net-0) when the same featurizer handles many
+        # chunks in repeated inference workflows.
+        self._cached_calc = None
+        self._cached_device_str: Optional[str] = None
+        self._cached_device = None
 
         self._validate_dependencies()
 
@@ -112,7 +117,7 @@ class SevenNetFeaturizer(Featurizer):
             return max(1, min(16, int(120 / p90_atoms * 32)))
 
         if self.multi_gpu and torch.cuda.is_available():
-            ids = self.gpu_ids if self.gpu_ids else list(range(torch.cuda.device_count()))
+            ids = list(range(torch.cuda.device_count()))
             ids = [int(i) for i in ids] if ids else [0]
             total_mem = min(
                 torch.cuda.get_device_properties(i).total_memory for i in ids
@@ -258,7 +263,6 @@ class SevenNetFeaturizer(Featurizer):
                     enable_flash=self.enable_flash,
                     enable_oeq=self.enable_oeq,
                     multi_gpu=self.multi_gpu,
-                    gpu_ids=self.gpu_ids,
                     batch_size=trial_bs,
                 )
                 resolved_batch_size = trial_bs
@@ -282,7 +286,6 @@ class SevenNetFeaturizer(Featurizer):
             "enable_flash": self.enable_flash,
             "enable_oeq": self.enable_oeq,
             "multi_gpu": self.multi_gpu,
-            "gpu_ids": self.gpu_ids,
             "batch_size": resolved_batch_size,
         }
 
@@ -291,6 +294,154 @@ class SevenNetFeaturizer(Featurizer):
         metadata["embedding_dim"] = detected_dim
 
         return frame_counts, metadata
+
+    def preload(self) -> None:
+        """Load the SevenNet calculator once so subsequent ``featurize_batch``
+        calls can reuse it without re-loading the model.
+
+        Multi-GPU mode is intentionally unsupported here: the existing
+        ``featurize`` path spawns one worker process per GPU and each worker
+        loads its own model copy. Callers should fall back to plain
+        ``featurize`` in multi-GPU mode.
+        """
+        if self.multi_gpu:
+            raise RuntimeError(
+                "SevenNetFeaturizer.preload() is not supported with multi_gpu=True. "
+                "Use featurize() per chunk or disable multi_gpu."
+            )
+        if self._cached_calc is not None:
+            return  # Already preloaded.
+
+        import torch
+        from ._sevennet_impl import _load_sevennet_calculator
+
+        if self.device_pref.startswith("cuda") or self.device_pref == "auto":
+            try:
+                if torch.cuda.is_available():
+                    if self.device_pref.startswith("cuda:"):
+                        from ._sevennet_impl import _normalize_cuda_device
+
+                        torch.cuda.set_device(
+                            _normalize_cuda_device(self.device_pref)
+                        )
+                    else:
+                        torch.cuda.set_device(torch.cuda.current_device())
+                    torch.empty(1, device=torch.cuda.current_device())
+                    torch.cuda.synchronize()
+            except Exception:
+                pass
+
+        calc, dev_str, primary_dev = _load_sevennet_calculator(
+            model_name=self.model_name,
+            device_pref=self.device_pref,
+            cutoff=self.cutoff,
+            modality=self.modality,
+            enable_cueq=self.enable_cueq,
+            enable_flash=self.enable_flash,
+            enable_oeq=self.enable_oeq,
+            multi_gpu=False,
+        )
+        self._cached_calc = calc
+        self._cached_device_str = dev_str
+        self._cached_device = primary_dev
+
+    def featurize_batch(
+        self,
+        frames: Any,
+        h5_path: str,
+    ) -> Tuple[List[int], Optional[Dict[str, Any]]]:
+        """Featurize a batch of frames reusing the calculator loaded by
+        :meth:`preload`. Auto-preloads if not yet loaded.
+
+        The OOM-retry loop here mirrors :meth:`featurize` but only halves
+        ``batch_size`` -- the preloaded calculator itself is preserved across
+        retries.
+        """
+        if self._cached_calc is None:
+            self.preload()
+
+        if isinstance(frames, str):
+            try:
+                from ase.io import read
+
+                frames = read(frames, index=":")
+            except ImportError as exc:
+                raise ImportError("ASE required to load structures") from exc
+
+        if not isinstance(frames, list):
+            frames = [frames]
+
+        from ._sevennet_impl import sevennet_node_embeddings_impl
+
+        resolved_batch_size = self._resolve_batch_size(frames)
+        info(f"Batch size resolved: {resolved_batch_size}")
+
+        trial_bs = resolved_batch_size
+        while True:
+            try:
+                frame_counts, dev_str = sevennet_node_embeddings_impl(
+                    frames,
+                    model_name=self.model_name,
+                    device_pref=self.device_pref,
+                    h5_path=h5_path,
+                    cutoff=self.cutoff,
+                    modality=self.modality,
+                    enable_cueq=self.enable_cueq,
+                    enable_flash=self.enable_flash,
+                    enable_oeq=self.enable_oeq,
+                    multi_gpu=False,
+                    batch_size=trial_bs,
+                    preloaded_calc=self._cached_calc,
+                    preloaded_device_str=self._cached_device_str,
+                    preloaded_device=self._cached_device,
+                )
+                resolved_batch_size = trial_bs
+                break
+            except Exception as exc:
+                if (not self._is_oom_error(exc)) or trial_bs <= 1:
+                    raise
+                next_bs = max(1, trial_bs // 2)
+                info(
+                    f"Memory limit reached at batch size {trial_bs}. Retrying with {next_bs}."
+                )
+                trial_bs = next_bs
+
+        metadata: Dict[str, Any] = {
+            "source": "sevennet",
+            "model": self.model_name,
+            "device": dev_str,
+            "cutoff": float(self.cutoff),
+            "modality": self.modality,
+            "enable_cueq": self.enable_cueq,
+            "enable_flash": self.enable_flash,
+            "enable_oeq": self.enable_oeq,
+            "multi_gpu": self.multi_gpu,
+            "batch_size": resolved_batch_size,
+        }
+
+        detected_dim = self._detect_embedding_dim_from_h5(h5_path)
+        self._embedding_dim = detected_dim
+        metadata["embedding_dim"] = detected_dim
+
+        return frame_counts, metadata
+
+    def teardown(self) -> None:
+        """Release the cached calculator and free associated GPU/CPU memory."""
+        if self._cached_calc is not None:
+            try:
+                del self._cached_calc
+            except Exception:
+                pass
+            self._cached_calc = None
+        self._cached_device_str = None
+        self._cached_device = None
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
     
     def get_config_dict(self) -> Dict[str, Any]:
         """Get configuration for serialization."""
@@ -304,7 +455,6 @@ class SevenNetFeaturizer(Featurizer):
             "enable_flash": self.enable_flash,
             "enable_oeq": self.enable_oeq,
             "multi_gpu": self.multi_gpu,
-            "gpu_ids": self.gpu_ids,
             "batch_size": self.batch_size,
         }
 

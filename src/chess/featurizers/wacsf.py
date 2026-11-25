@@ -43,7 +43,6 @@ class WaCSFFeaturizer(Featurizer):
         device:     Compute device — ``"auto"`` (default), ``"cuda"``,
                     ``"cuda:0"``, ``"mps"``, or ``"cpu"``.
         multi_gpu:  Enable multi-GPU frame sharding when CUDA is available.
-        gpu_ids:    Specific GPU indices to use in multi-GPU mode.
         batch_size: Number of frames per GPU batch.
 
     Example:
@@ -58,7 +57,6 @@ class WaCSFFeaturizer(Featurizer):
         g4_params: Optional[List[List[float]]] = None,
         device: str = "auto",
         multi_gpu: bool = False,
-        gpu_ids: Optional[List[int]] = None,
         batch_size: int = 64,
     ) -> None:
         self.rcut        = float(rcut)
@@ -66,7 +64,6 @@ class WaCSFFeaturizer(Featurizer):
         self.g4_params   = g4_params if g4_params is not None else DEFAULT_G4_PARAMS
         self.device_pref = str(device)
         self.multi_gpu   = bool(multi_gpu)
-        self.gpu_ids     = gpu_ids if gpu_ids is None else list(gpu_ids)
         self.batch_size  = int(batch_size)
 
         self._embedding_dim = len(self.g2_params) + len(self.g4_params)
@@ -168,7 +165,6 @@ class WaCSFFeaturizer(Featurizer):
                     h5_path     = h5_path,
                     batch_size  = trial_bs,
                     multi_gpu   = self.multi_gpu,
-                    gpu_ids     = self.gpu_ids,
                 )
                 break
             except Exception as exc:
@@ -189,7 +185,6 @@ class WaCSFFeaturizer(Featurizer):
             "n_g4"          : len(self.g4_params),
             "embedding_dim" : self.embedding_dim,
             "multi_gpu"     : self.multi_gpu,
-            "gpu_ids"       : self.gpu_ids,
             "batch_size"    : trial_bs,
             "g2_params"     : self.g2_params,
             "g4_params"     : self.g4_params,
@@ -206,7 +201,6 @@ class WaCSFFeaturizer(Featurizer):
             "g4_params"  : self.g4_params,
             "device"     : self.device_pref,
             "multi_gpu"  : self.multi_gpu,
-            "gpu_ids"    : self.gpu_ids,
             "batch_size" : self.batch_size,
         }
 

@@ -39,9 +39,6 @@ featurizer:
     batch_size: 1024
 
 misc:
-  # Global random seed
-  seed: 42
-  # Save plots: true | false
-  plot_graphs: true
+  cache_dft_labels: false  # set true to retain reference energy, forces, and stress
   # JSON report filename under paths.report_dir, null disables
   result_json: result.json

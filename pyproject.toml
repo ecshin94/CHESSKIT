@@ -28,7 +28,7 @@ classifiers = [
 dependencies = [
     "numpy>=1.21.0",
     "pyyaml>=5.4",
-    "scikit-learn>=1.0.0",
+    "scikit-learn>=1.2.0",
     "matplotlib>=3.4.0",
     "ase>=3.22.0",
     "h5py>=3.3.0",
@@ -39,8 +39,21 @@ torch = [
     "torch>=1.13.0",
     "torch_geometric>=2.2.0",
 ]
+triton = [
+    "torch>=1.13.0",
+    "triton>=2.1.0; platform_system == 'Linux'",
+]
 sevennet = [
-    "sevenn>=0.12.0",
+    "sevenn>=0.13.0",
+]
+sevennet-cueq12 = [
+    "sevenn[cueq12]>=0.13.0",
+]
+sevennet-cueq13 = [
+    "sevenn[cueq13]>=0.13.0",
+]
+sevennet-oeq = [
+    "sevenn[oeq]>=0.13.0",
 ]
 wacsf = [
     # Core runtime — torch is not in base deps because it is large and optional
@@ -84,6 +97,9 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 python_files = ["test_*.py", "*_test.py"]
 addopts = "--cov=src/chess --cov-report=term-missing --tb=short"
+markers = [
+    "slow: tests that require multiple GPUs or other expensive resources",
+]
 
 [tool.black]
 line-length = 100

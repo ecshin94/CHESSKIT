@@ -27,16 +27,12 @@ def info(msg: str) -> None:
 
 
 def format_elapsed_time(seconds: float) -> str:
-    """Format elapsed wall-clock time in a concise human-readable form."""
-    total = max(0.0, float(seconds))
-    hours, rem = divmod(total, 3600.0)
-    minutes, rem = divmod(rem, 60.0)
-
-    if hours >= 1.0:
-        return f"{int(hours)}h {int(minutes):02d}m {rem:05.2f}s"
-    if minutes >= 1.0:
-        return f"{int(minutes)}m {rem:05.2f}s"
-    return f"{rem:.2f}s"
+    """Format elapsed wall-clock time as fixed hours, minutes, and seconds."""
+    total_centiseconds = max(0, int(round(float(seconds) * 100.0)))
+    hours, remainder = divmod(total_centiseconds, 360_000)
+    minutes, remainder = divmod(remainder, 6_000)
+    seconds_value = remainder / 100.0
+    return f"{hours:02d}h {minutes:02d}m {seconds_value:05.2f}s"
 
 
 _CHESS_ASCII_ART = r"""
@@ -265,13 +261,12 @@ def get_available_gpus():
     return []
 
 
-def _pick_devices(multi_gpu: bool = False, gpu_ids=None):
+def _pick_devices(multi_gpu: bool = False):
     """
     Select GPU device(s) based on configuration.
     
     Args:
         multi_gpu: Enable multi-GPU mode
-        gpu_ids: Specific GPU indices (e.g., [0, 1]) or None for all available
         
     Returns:
         tuple: (device_str, device_ids)
@@ -279,7 +274,7 @@ def _pick_devices(multi_gpu: bool = False, gpu_ids=None):
             - device_ids: list of GPU indices if CUDA multi-GPU, else None
             
     Example:
-        >>> device, ids = _pick_devices(multi_gpu=True, gpu_ids=[0, 1])
+        >>> device, ids = _pick_devices(multi_gpu=True)
         >>> print(f"Using device: {device}, GPUs: {ids}")
         Using device: cuda, GPUs: [0, 1]
     """
@@ -294,18 +289,9 @@ def _pick_devices(multi_gpu: bool = False, gpu_ids=None):
         info("Multi-GPU requested, but no compatible GPU was found. Falling back to CPU.")
         return "cpu", None
     
-    # Select GPUs
-    if gpu_ids is not None:
-        # Validate requested GPU IDs
-        invalid = [g for g in gpu_ids if g not in avail]
-        if invalid:
-            raise ValueError(
-                f"Requested GPU IDs {invalid} not in available GPUs {avail}"
-            )
-        selected = list(gpu_ids)
-    else:
-        # Use all available GPUs
-        selected = avail
+    # Use every CUDA device visible to this process. Users can restrict the
+    # visible set with CUDA_VISIBLE_DEVICES before launching CHESSKIT.
+    selected = avail
     
     if len(selected) == 1:
         info(f"Using GPU device cuda:{selected[0]}.")

@@ -1,6 +1,6 @@
 """Build pipeline: compute and cache embeddings from input trajectory."""
 
-from typing import Optional, List
+from typing import List
 import os
 import json
 import time
@@ -8,7 +8,7 @@ import time
 import numpy as np
 import h5py
 
-from ..config import load_config, validate_gpu_config
+from ..config import validate_build_config_keys, validate_gpu_config
 from ..core import info, ensure_dir, print_runtime_resources, format_elapsed_time
 from ..featurizers import FeaturizerRegistry
 
@@ -123,6 +123,108 @@ def _extract_energy_per_atom(frames: List) -> np.ndarray:
     return out
 
 
+def _stress_to_voigt_canonical(s) -> np.ndarray:
+    """Convert a stress tensor to canonical Voigt order [xx, yy, zz, xy, yz, xz].
+
+    Accepts:
+        (3, 3) symmetric tensor,
+        (6,) in ASE Voigt order [xx, yy, zz, yz, xz, xy],
+        (9,) row-major flattened (3, 3).
+    Returns:
+        (6,) float64 array in [xx, yy, zz, xy, yz, xz] order.
+    """
+    s = np.asarray(s, dtype=np.float64)
+    if s.shape in ((3, 3), (9,)):
+        s33 = s.reshape(3, 3)
+        return np.array(
+            [s33[0, 0], s33[1, 1], s33[2, 2], s33[0, 1], s33[1, 2], s33[0, 2]],
+            dtype=np.float64,
+        )
+    if s.shape == (6,):
+        # ASE Voigt: [xx, yy, zz, yz, xz, xy] → [xx, yy, zz, xy, yz, xz]
+        return s[[0, 1, 2, 5, 3, 4]]
+    raise ValueError(f"Cannot interpret stress array with shape {s.shape}")
+
+
+def _extract_dft_labels(frames: List, frame_counts: List[int]):
+    """Extract DFT energy / forces / stress from ASE Atoms frames.
+
+    Missing values are stored as NaN so that partially-labelled datasets
+    can be handled gracefully.
+
+    Args:
+        frames: List of ASE Atoms objects (same order as frame_counts).
+        frame_counts: Number of atoms per frame.
+
+    Returns:
+        dft_energy  : (N_frames,)       float64 — total DFT energy [eV]; NaN if absent.
+        dft_forces  : (N_atoms_total, 3) float32 — per-atom DFT forces [eV/Å]; NaN if absent.
+        dft_stress  : (N_frames, 6)     float64 — Voigt canonical [xx,yy,zz,xy,yz,xz]; NaN if absent.
+    """
+    n_frames = len(frames)
+    n_atoms_total = int(sum(frame_counts))
+
+    dft_energy = np.full(n_frames, np.nan, dtype=np.float64)
+    dft_forces = np.full((n_atoms_total, 3), np.nan, dtype=np.float32)
+    dft_stress = np.full((n_frames, 6), np.nan, dtype=np.float64)
+
+    atom_offset = 0
+    for i, (atoms, n_at) in enumerate(zip(frames, frame_counts)):
+        # --- energy ---
+        energy = None
+        for key in ("energy", "free_energy"):
+            val = getattr(atoms, "info", {}).get(key)
+            if val is not None:
+                try:
+                    energy = float(val)
+                    break
+                except Exception:
+                    pass
+        if energy is None:
+            try:
+                energy = float(atoms.get_potential_energy())
+            except Exception:
+                pass
+        if energy is not None and np.isfinite(energy):
+            dft_energy[i] = energy
+
+        # --- forces ---
+        forces = None
+        arrays = getattr(atoms, "arrays", {})
+        if "forces" in arrays:
+            try:
+                forces = np.array(arrays["forces"], dtype=np.float32)
+            except Exception:
+                forces = None
+        if forces is None:
+            try:
+                forces = np.array(atoms.get_forces(), dtype=np.float32)
+            except Exception:
+                pass
+        if forces is not None and forces.shape == (n_at, 3):
+            dft_forces[atom_offset : atom_offset + n_at] = forces
+
+        # --- stress ---
+        stress_raw = getattr(atoms, "info", {}).get("stress")
+        if stress_raw is not None:
+            try:
+                dft_stress[i] = _stress_to_voigt_canonical(stress_raw)
+            except Exception:
+                pass
+        else:
+            # Fallback: try calculator (returns ASE Voigt [xx,yy,zz,yz,xz,xy])
+            try:
+                s_ase = np.asarray(atoms.get_stress(), dtype=np.float64)
+                if s_ase.shape == (6,):
+                    dft_stress[i] = s_ase[[0, 1, 2, 5, 3, 4]]
+            except Exception:
+                pass
+
+        atom_offset += int(n_at)
+
+    return dft_energy, dft_forces, dft_stress
+
+
 def _to_json_compatible(value):
     """Convert NumPy-heavy objects into JSON-serializable Python objects."""
     if isinstance(value, np.ndarray):
@@ -145,6 +247,7 @@ def build(cfg: dict) -> dict:
 
     # Validate GPU configuration
     validate_gpu_config(cfg)
+    validate_build_config_keys(cfg)
     
     # minimal validation
     paths = cfg.get("paths", {})
@@ -155,8 +258,7 @@ def build(cfg: dict) -> dict:
     # Instantiate featurizer from canonical featurizer section.
     feat_cfg = cfg.get("featurizer", {})
     feat_name = feat_cfg.get("name", "sevennet")
-    feat_init = feat_cfg.get("config", {})
-
+    feat_init = dict(feat_cfg.get("config", {}))
     featurizer = FeaturizerRegistry.create(feat_name, **feat_init)
 
     info("Build stage started")
@@ -181,7 +283,7 @@ def build(cfg: dict) -> dict:
     ensure_dir(os.path.dirname(os.path.abspath(cache_path)))
 
     frame_counts, metadata = featurizer.featurize(frames, h5_path=cache_path)
-    energy_per_atom = _extract_energy_per_atom(frames)
+    cache_dft_labels = cfg.get("misc", {}).get("cache_dft_labels", False)
 
     embedding_dim = metadata.get("embedding_dim") if isinstance(metadata, dict) else None
     if isinstance(embedding_dim, int) and embedding_dim > 0:
@@ -189,21 +291,53 @@ def build(cfg: dict) -> dict:
     elif hasattr(featurizer, "embedding_dim") and int(featurizer.embedding_dim) > 0:
         info(f"Embedding dimension resolved: {int(featurizer.embedding_dim)}")
 
-    # Append metadata and per-frame total energy per atom to the HDF5 file.
+    # Featurizers may write F while building embeddings; retain it only when
+    # reference energy, force, and stress labels are requested.
+    n_energy_valid = n_dft_energy_valid = n_dft_forces_valid_atoms = n_dft_stress_valid = 0
     with h5py.File(cache_path, "a") as h5:
-        if "energy_per_atom" in h5:
-            del h5["energy_per_atom"]
-        h5.create_dataset("energy_per_atom", data=energy_per_atom)
+        if cache_dft_labels:
+            energy_per_atom = _extract_energy_per_atom(frames)
+            dft_energy, dft_forces, dft_stress = _extract_dft_labels(frames, frame_counts)
+            datasets = {
+                "energy_per_atom": energy_per_atom,
+                "dft_energy": dft_energy,
+                "dft_forces": dft_forces,
+                "dft_stress": dft_stress,
+            }
+            for key, data in datasets.items():
+                if key in h5:
+                    del h5[key]
+                h5.create_dataset(key, data=data)
+            n_energy_valid = int(np.isfinite(energy_per_atom).sum())
+            n_dft_energy_valid = int(np.isfinite(dft_energy).sum())
+            n_dft_forces_valid_atoms = int(np.all(np.isfinite(dft_forces), axis=1).sum())
+            n_dft_stress_valid = int(np.all(np.isfinite(dft_stress), axis=1).sum())
+        else:
+            for key in ("F", "energy_per_atom", "dft_energy", "dft_forces", "dft_stress"):
+                if key in h5:
+                    del h5[key]
+
         if isinstance(metadata, dict):
             metadata = dict(metadata)
-            metadata["energy_per_atom_valid"] = int(np.isfinite(energy_per_atom).sum())
+            metadata["dft_labels_cached"] = cache_dft_labels
+            if cache_dft_labels:
+                metadata["energy_per_atom_valid"] = n_energy_valid
+                metadata["dft_energy_valid"] = n_dft_energy_valid
+                metadata["dft_forces_valid_atoms"] = n_dft_forces_valid_atoms
+                metadata["dft_stress_valid"] = n_dft_stress_valid
+                metadata["dft_stress_voigt_order"] = "xx,yy,zz,xy,yz,xz"
         h5.attrs["meta"] = json.dumps(metadata)
 
-    n_energy_valid = int(np.isfinite(energy_per_atom).sum())
-    info(
-        f"Energy per atom cached for {int(np.isfinite(energy_per_atom).sum())}/"
-        f"{len(energy_per_atom)} frame(s)."
-    )
+    if cache_dft_labels:
+        info(f"Energy per atom cached for {n_energy_valid}/{len(frames)} frame(s).")
+        info(
+            f"DFT labels cached — energy: {n_dft_energy_valid}/{len(frames)} frames, "
+            f"forces: {n_dft_forces_valid_atoms}/{sum(frame_counts)} atoms, "
+            f"stress: {n_dft_stress_valid}/{len(frames)} frames "
+            f"(Voigt [xx,yy,zz,xy,yz,xz])."
+        )
+    else:
+        info("Reference energy, force, and stress labels omitted from cache.")
     info(f"Cache written: {cache_path}")
     info("Next step: run sample mode with this cache")
     elapsed_seconds = float(time.perf_counter() - t0)
@@ -214,7 +348,11 @@ def build(cfg: dict) -> dict:
         "meta": metadata,
         "input_path": input_path,
         "n_frames": len(frames),
+        "cache_dft_labels": cache_dft_labels,
         "n_energy_per_atom_valid": n_energy_valid,
+        "n_dft_energy_valid": n_dft_energy_valid,
+        "n_dft_forces_valid_atoms": n_dft_forces_valid_atoms,
+        "n_dft_stress_valid": n_dft_stress_valid,
         "elapsed_seconds": elapsed_seconds,
     }
 

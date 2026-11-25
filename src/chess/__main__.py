@@ -3,7 +3,7 @@ Command-line interface entry point for CHESS selection toolkit (chesskit).
 
 This module enables execution via:
     python -m chesskit --config config.yaml
-    python -m chesskit --preset build
+    python -m chesskit --preset wacsf-build
 
 When installed as a package, can also be called via:
     chesskit --config config.yaml

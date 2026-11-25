@@ -6,6 +6,7 @@ Provides abstract base class, registry, and concrete implementations.
 Available featurizers (registered automatically at import time):
     - ``"sevennet"`` — SevenNet GNN embeddings (requires sevenn, torch_geometric)
     - ``"wacsf"``    — Weighted ACSF descriptors (requires torch, ase, h5py)
+    - ``"kme"``      — Build-time KME-RFF frame vectors on top of a base featurizer
 
 Example:
     >>> from chess.featurizers import FeaturizerRegistry
@@ -32,6 +33,10 @@ def _register_all() -> None:
         from . import wacsf as _wa    # noqa: F401  triggers @register("wacsf")
     except Exception:
         pass
+    try:
+        from . import kme as _kme    # noqa: F401  triggers @register("kme")
+    except Exception:
+        pass
 
 
 _register_all()
@@ -48,6 +53,9 @@ def __getattr__(name: str):
     if name == "WaCSFFeaturizer":
         from .wacsf import WaCSFFeaturizer
         return WaCSFFeaturizer
+    if name == "KMEFeaturizer":
+        from .kme import KMEFeaturizer
+        return KMEFeaturizer
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -56,4 +64,5 @@ __all__ = [
     "FeaturizerRegistry",
     "SevenNetFeaturizer",
     "WaCSFFeaturizer",
+    "KMEFeaturizer",
 ]

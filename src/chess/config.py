@@ -1,119 +1,38 @@
 """
-Configuration management: YAML loading, presets, system info.
+Configuration management: YAML loading, presets, and validation.
 """
 
-import json
 import os
-import platform
-from datetime import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
-from . import __version__
-from .core import info, abs_path, ensure_dir
+from .core import info, abs_path
 
 
-def _get_system_summary(featurizer_name: str, input_path: Optional[str], cfg: Dict[str, Any], report_dir: str) -> Dict[str, Any]:
-    """
-    Collect system information for run header.
-    
-    Returns:
-        Dictionary with system, torch, memory, CPU info
-    """
-    now = datetime.now()
-    sysinfo = {}
-    
+def parse_sample_moment(value: Any) -> tuple[int, bool]:
+    """Parse ``sample.moment`` and its optional random baseline modifier."""
+    if isinstance(value, str):
+        tokens = value.strip().lower().split()
+        if tokens == ["1", "random"]:
+            return 1, True
+        if len(tokens) == 1:
+            try:
+                return int(tokens[0]), False
+            except ValueError as exc:
+                raise ValueError(
+                    "sample.moment must be 0 or 1 (use '1 random' for the random baseline), "
+                    f"got {value!r}"
+                ) from exc
+        raise ValueError(
+            "sample.moment must be 0 or 1 (use '1 random' for the random baseline), "
+            f"got {value!r}"
+        )
     try:
-        sysinfo["datetime"] = now.strftime("%Y-%m-%d %H:%M:%S")
-        sysinfo["script_version"] = __version__
-        sysinfo["python_version"] = platform.python_version() if platform else "unknown"
-        sysinfo["os"] = {
-            "system": platform.system() if platform else "unknown",
-            "release": platform.release() if platform else "unknown",
-            "version": platform.version() if platform else "unknown",
-            "machine": platform.machine() if platform else "unknown",
-            "processor": platform.processor() if platform else "unknown",
-        }
-        sysinfo["cpu"] = {
-            "count_logical": os.cpu_count(),
-        }
-        
-        try:
-            import psutil
-            vm = psutil.virtual_memory()
-            sysinfo["memory"] = {
-                "total_GB": round(vm.total / (1024**3), 2),
-                "available_GB": round(vm.available / (1024**3), 2),
-            }
-        except ImportError:
-            sysinfo["memory"] = {"psutil": "not available"}
-        
-        try:
-            import torch
-            cuda_ok = torch.cuda.is_available()
-            mps_ok = hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-            gpus = []
-            if cuda_ok:
-                try:
-                    for i in range(torch.cuda.device_count()):
-                        gpus.append(torch.cuda.get_device_name(i))
-                except Exception:
-                    gpus.append("CUDA device(s) detected")
-            sysinfo["torch"] = {
-                "version": torch.__version__,
-                "cuda_available": cuda_ok,
-                "mps_available": mps_ok,
-                "gpus": gpus,
-            }
-        except ImportError:
-            sysinfo["torch"] = {"available": False}
-        
-        sysinfo["featurizer"] = featurizer_name
-        sysinfo["inputs"] = {
-            "input_path": input_path,
-            "report_dir": report_dir,
-        }
-        sysinfo["config_keys"] = list(cfg.keys())
-    except Exception as e:
-        sysinfo["error"] = f"{e}"
-    
-    return sysinfo
-
-
-def _write_header_files(summary: Dict[str, Any], report_dir: str) -> None:
-    """Write system summary to header.txt and header.json."""
-    ensure_dir(report_dir)
-    
-    # Text format
-    lines = []
-    lines.append("# Run Header")
-    lines.append(f"datetime       : {summary.get('datetime')}")
-    lines.append(f"script_version : {summary.get('script_version')}")
-    lines.append(f"python_version : {summary.get('python_version')}")
-    osinfo = summary.get("os", {})
-    lines.append(f"os             : {osinfo.get('system')} {osinfo.get('release')}")
-    lines.append(f"machine/cpu    : {osinfo.get('machine')} | {osinfo.get('processor')}")
-    cpuinfo = summary.get("cpu", {})
-    lines.append(f"cpu_logical    : {cpuinfo.get('count_logical')}")
-    mem = summary.get("memory", {})
-    if "total_GB" in mem:
-        lines.append(f"memory_totalGB : {mem.get('total_GB')} (avail {mem.get('available_GB')})")
-    else:
-        lines.append("memory         : psutil not available")
-    torchinfo = summary.get("torch", {})
-    lines.append(f"torch          : v{torchinfo.get('version','n/a')}")
-    lines.append(f"featurizer     : {summary.get('featurizer')}")
-    
-    text_path = os.path.join(report_dir, "header.txt")
-    with open(text_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
-    
-    # JSON format
-    json_path = os.path.join(report_dir, "header.json")
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(summary, f, indent=2, ensure_ascii=False)
-    
-    info(f"[header] wrote {text_path}")
-    info(f"[header] wrote {json_path}")
+        return int(value), False
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "sample.moment must be 0 or 1 (use '1 random' for the random baseline), "
+            f"got {value!r}"
+        ) from exc
 
 
 def _write_preset(kind: str, out_path: str) -> None:
@@ -121,128 +40,191 @@ def _write_preset(kind: str, out_path: str) -> None:
     Write preset YAML configuration.
     
     Args:
-        kind: Preset name (sevennet-build, wacsf-build, chess-sample)
+        kind: Preset name (sevennet-build, wacsf-build, kme-build, chess-sample,
+            kme-sample)
         out_path: Output file path
     """
     key = str(kind).strip().lower()
-    if key not in {"sevennet-build", "wacsf-build", "chess-sample"}:
+    if key not in {
+        "sevennet-build", "wacsf-build", "kme-build", "chess-sample", "kme-sample",
+    }:
         raise ValueError(
             f"Unknown preset kind: {kind!r}. "
-            "Valid: 'sevennet-build', 'wacsf-build', 'chess-sample'"
+            "Valid: 'sevennet-build', 'wacsf-build', 'kme-build', 'chess-sample', "
+            "'kme-sample'"
         )
 
     templates = {
-            "sevennet-build": """# CHESS preset: build embeddings with SevenNet
-# This file is for stage-1 only (mode=build).
-# It reads extxyz and writes HDF5 cache (E/F/frame_counts).
+        "sevennet-build": """# CHESS preset: build embeddings with SevenNet (mode=build).
+# See CONFIGURATION_MANUAL.md for parameter semantics.
 
 mode: build
 
 paths:
-    input: data/train.extxyz       # input trajectory (ASE-readable, extxyz recommended)
-    cache: cache/all_embeddings.h5 # output embedding cache consumed by sample mode
-    report_dir: report             # optional output directory for logs/plots/json
+    input: data/train.extxyz       # extxyz input trajectory
+    cache: cache/all_embeddings.h5 # output HDF5 cache (E/frame_counts; F optional)
+    report_dir: report             # logs/plots/json output directory
 
 featurizer:
-    name: sevennet                 # sevennet or wacsf
+    name: sevennet                 # sevennet | wacsf | kme
     config:
-        model: "7net-0"             # SevenNet model checkpoint name
-        device: auto                 # auto | cpu | cuda | cuda:0 | mps
-        modality: null               # optional SevenNet modality
-        enable_cueq: false           # use cuEquivariance backend when supported
-        enable_flash: false          # use flashTP backend when supported
-        enable_oeq: false            # use OpenEquivariance backend when supported
-        cutoff: 6.0                 # graph cutoff in angstrom
-        batch_size: 32               # frames per DataLoader batch (or auto)
-        multi_gpu: false             # enable DataParallel for embedding inference
-        gpu_ids: auto                # GPU IDs when multi_gpu=true, auto=all
+        model: "7net-0"
+        device: auto               # auto | cpu | cuda | cuda:0 | mps
+        modality: null
+        enable_cueq: false         # cuEquivariance backend
+        enable_flash: false        # flashTP backend
+        enable_oeq: false          # OpenEquivariance backend (experimental in SevenNet)
+        cutoff: 6.0                # angstrom
+        batch_size: 32
+        multi_gpu: false           # DataParallel for embedding inference
 
 misc:
-    seed: 42
-    plot_graphs: true
-    result_json: result.json       # saved under paths.report_dir; set null to disable
+    cache_dft_labels: false        # optional reference energy/force/stress cache
+    result_json: result.json       # saved under paths.report_dir; null disables
 """,
-        "wacsf-build": """# CHESS preset: build embeddings with wACSF
-# This file is for stage-1 only (mode=build).
-# It reads extxyz and writes HDF5 cache (E/F/frame_counts).
+        "wacsf-build": """# CHESS preset: build embeddings with wACSF (mode=build).
+# See CONFIGURATION_MANUAL.md for parameter semantics.
 
 mode: build
 
 paths:
-    input: data/train.extxyz         # input trajectory (ASE-readable, extxyz recommended)
-    cache: cache/wacsf_embeddings.h5 # output embedding cache consumed by sample mode
-    report_dir: report               # optional output directory for logs/plots/json
+    input: data/train.extxyz         # extxyz input trajectory
+    cache: cache/wacsf_embeddings.h5 # output HDF5 cache (E/frame_counts; F optional)
+    report_dir: report               # logs/plots/json output directory
 
 featurizer:
-    name: wacsf                      # sevennet or wacsf
+    name: wacsf                      # sevennet | wacsf | kme
     config:
-        rcut: 6.0                      # neighbor cutoff in angstrom
-        # G2 radial terms [eta, Rs]; more terms -> richer descriptor, larger dim
-        g2_params:
+        rcut: 6.0                    # neighbor cutoff in angstrom
+        g2_params:                   # radial [eta, Rs]
             - [0.01, 0.0]
             - [0.10, 0.0]
             - [0.50, 0.0]
             - [1.00, 0.0]
             - [2.50, 0.0]
             - [5.00, 0.0]
-        # G4 angular terms [eta, zeta, lambda]
-        g4_params:
+        g4_params:                   # angular [eta, zeta, lambda]
             - [0.001, 1.0, 1.0]
             - [0.001, 1.0, -1.0]
             - [0.001, 2.0, 1.0]
             - [0.001, 2.0, -1.0]
             - [0.010, 1.0, 1.0]
             - [0.010, 1.0, -1.0]
-        device: auto                   # auto | cpu | cuda | cuda:0 | mps
-        multi_gpu: false               # enable frame-sharded multi-GPU on CUDA
-        gpu_ids: auto                  # GPU IDs when multi_gpu=true, auto=all
-        batch_size: 64                 # frames per GPU batch
+        device: auto                 # auto | cpu | cuda | cuda:0 | mps
+        multi_gpu: false             # frame-sharded multi-GPU on CUDA
+        batch_size: 64
 
 misc:
-    seed: 42
-    plot_graphs: true
-    result_json: result.json         # saved under paths.report_dir; set null to disable
+    cache_dft_labels: false        # optional reference energy/force/stress cache
+    result_json: result.json         # saved under paths.report_dir; null disables
 """,
-        "chess-sample": """# CHESS preset: sample frames from existing cache
-# This file is for stage-2 only (mode=sample).
-# It does NOT run featurizer. It only reads paths.cache.
-# IMPORTANT: paths.cache below must match the cache written by your build config.
+        "kme-build": """# CHESS preset: build KME-RFF frame vectors (mode=build).
+# See CONFIGURATION_MANUAL.md for parameter semantics.
+
+mode: build
+
+paths:
+    input: ./YOUR_DATASET.extxyz    # extxyz input trajectory
+    cache: cache/YOUR_DATASET.h5    # output HDF5 cache (also stores X_frame)
+    report_dir: report              # logs/plots/json output directory
+
+featurizer:
+    name: kme                       # kme wrapper around a base atomic featurizer
+    config:
+        base_name: sevennet         # sevennet | wacsf
+        base_config:
+            model: "7net-0"
+            device: "auto"
+            modality: null
+            enable_cueq: false
+            enable_flash: true
+            enable_oeq: false
+            cutoff: 6.0
+            batch_size: 1024
+            multi_gpu: false
+        rff_dim: 128                # random Fourier feature dimension
+        sigma_scale: 1.0            # kernel bandwidth scaling
+        subsample_atoms: 100000     # atoms for fitting KME statistics
+        block_size: 200000          # KME transform block size
+        frame_chunk_size: 50000     # frames per cache write chunk
+        compute_device: auto        # auto | cpu | cuda[:N] | mps; RFF/pooling only
+        seed: 42
+
+misc:
+    cache_dft_labels: false        # optional reference energy/force/stress cache
+    result_json: result.json       # saved under paths.report_dir; null disables
+""",
+        "chess-sample": """# CHESS preset: sample frames from cache (mode=sample).
+# paths.cache must match the cache produced by your build config.
+# See CONFIGURATION_MANUAL.md for parameter semantics.
 
 mode: sample
 
 paths:
-    cache: cache/embeddings.h5       # HDF5 cache produced by build mode
-    report_dir: report               # output directory for reports/plots/json
-    # input: data/train.extxyz       # optional source trajectory to export selected/remaining
-    # output: selected.extxyz        # optional base output path for selected structures
+    cache: cache/embeddings.h5     # HDF5 cache produced by build mode
+    report_dir: report             # reports/plots/json output directory
+    # input: data/train.extxyz     # optional: required only for selected/remaining .extxyz export
+    # output: selected.extxyz      # optional: base output path for selected structures
 
-chess:
-    metric: fisherrao                # current sample mode metric
-    k_boe: 64                        # number of BoE codebook centroids
-    block_size: 200000               # block size for distance calculations
-    radius_stop: 0.05                # finite stop radius; ignored when k_select is a number
-    # k_select: all                  # optional; default is "all" when omitted
-    boe_batch_size: 50000            # MiniBatchKMeans fit batch
-    assign_batch: 200000             # atom assignment batch size
+# Optional sample-compute controls. No featurizer inference is run here.
+featurizer:
+    config:
+        # true: frame-sharded BoE assignment/histograms and FPS on all visible CUDA GPUs
+        multi_gpu: false
+
+sample:
+    metric: fisherrao              # fisherrao | hellinger | kme
+    selector: fps                  # fps only
+    k_boe: 64                      # [fisherrao | hellinger] BoE codebook centroids
+    block_size: 200000             # distance-compute block size
+    radius_stop: 0.05              # [fps] explicit radius_stop; required, no auto-estimation
+    # k_select: all                # target frame count; numeric value overrides radius_stop
+    boe_batch_size: 50000          # [fisherrao | hellinger] MiniBatchKMeans fit batch
+    assign_batch: 200000           # [fisherrao | hellinger] atom assignment batch size
+    boe_compute_device: auto       # auto/cuda permits frame-sharded multi-GPU BoE computation
+    soft_chess: false              # true enables Gaussian top-m soft assignment
+    soft_keep_mass: 0.99           # retain this cumulative probability mass per atom
+    soft_target_leakage: 0.05      # target mean non-nearest mass used to fit sigma
+    soft_top_m: 16                 # nearest codewords participating in each softmax
+    soft_subsample_atoms: 100000   # deterministic atom subsample used to fit sigma
+    soft_bisect_tol: 0.001         # leakage tolerance for sigma bisection
     seed: 42
+    n_folds: 1                     # sampling folds; >1 reports mean±std
+    moment: 0                      # 0=Hard CHESS; 1=moment refinement; "1 random" adds baseline
+    epsilon_R: 0.0                 # complete-linkage threshold used only when moment=1
 
 misc:
-    seed: 42
     plot_graphs: true
-    result_json: result.json         # saved under paths.report_dir; set null to disable
+    result_json: result.json       # saved under paths.report_dir; null disables
+""",
+        "kme-sample": """# CHESS preset: sample frames by exact L2 FPS over cached X_frame (mode=sample).
+# paths.cache must contain X_frame from a kme-build run.
+# See CONFIGURATION_MANUAL.md for parameter semantics.
 
-    isotropy:
-        enabled: true                  # enable isotropy defect computation
-        n_neighbors: 16                # FR k-NN neighborhood size
-        n_folds: 5                     # random baseline folds
-        max_samples: 2000              # int or "full"
-        seed: 42                       # random baseline seed
+mode: sample
+
+paths:
+    input: ./YOUR_DATASET.extxyz    # optional; required only for selected/remaining .extxyz export
+    cache: cache/YOUR_DATASET.h5    # HDF5 cache from kme-build (must contain X_frame)
+    report_dir: report              # reports/plots/json output directory
+
+sample:
+    metric: kme                     # fisherrao | hellinger | kme
+    selector: fps                   # fps only
+    block_size: 200000              # distance-compute block size
+    radius_stop: 0.001              # [fps] explicit radius_stop; required, no auto-estimation
+    # k_select: all                 # target frame count; numeric value overrides radius_stop
+    seed: 42
+    n_folds: 1                      # sampling folds; >1 reports mean±std
+misc:
+    plot_graphs: true
+    save_dat_files: true            # companion text files (selected_indices/kcenter_radius)
+    result_json: result.json        # saved under paths.report_dir; null disables
 """,
     }
 
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(templates[key].rstrip() + "\n")
-    info(f"[preset] wrote {out_path}")
 
 
 def load_config(config_path: str) -> Dict[str, Any]:
@@ -276,6 +258,122 @@ def load_config(config_path: str) -> Dict[str, Any]:
     return cfg
 
 
+_BUILD_REMOVED_PATH_KEYS = ("out_indices", "out_extxyz", "out_extxyz_remaining")
+_BUILD_REMOVED_MISC_KEYS = ("seed", "plot_graphs", "save_dat_files")
+_SAMPLE_MISC_KEYS = {
+    "seed",
+    "plot_graphs",
+    "plot_dpi",
+    "save_dat_files",
+    "io_chunk_size",
+    "result_json",
+}
+_SAMPLE_TOP_LEVEL_KEYS = {"mode", "paths", "sample", "featurizer", "misc"}
+_SAMPLE_PATH_KEYS = {"input", "output", "cache", "report_dir"}
+_SAMPLE_FEATURIZER_KEYS = {"config"}
+_SAMPLE_COMPUTE_KEYS = {"device", "multi_gpu"}
+_SAMPLE_KEYS = {
+    "metric",
+    "selector",
+    "k_select",
+    "k_boe",
+    "block_size",
+    "radius_stop",
+    "boe_batch_size",
+    "assign_batch",
+    "boe_compute_device",
+    "soft_chess",
+    "soft_keep_mass",
+    "soft_target_leakage",
+    "soft_top_m",
+    "soft_subsample_atoms",
+    "soft_bisect_tol",
+    "seed",
+    "n_folds",
+    "moment",
+    "epsilon_R",
+}
+
+
+def validate_build_config_keys(cfg: Dict[str, Any]) -> None:
+    """Reject build-stage keys that were historically accepted but ignored."""
+    paths = cfg.get("paths", {})
+    misc = cfg.get("misc", {})
+
+    if isinstance(paths, dict):
+        removed_paths = [f"paths.{key}" for key in _BUILD_REMOVED_PATH_KEYS if key in paths]
+    else:
+        removed_paths = []
+    if isinstance(misc, dict):
+        removed_misc = [f"misc.{key}" for key in _BUILD_REMOVED_MISC_KEYS if key in misc]
+        if not isinstance(misc.get("cache_dft_labels", False), bool):
+            raise ValueError("misc.cache_dft_labels must be true or false")
+    else:
+        removed_misc = []
+
+    removed = removed_paths + removed_misc
+    if removed:
+        raise ValueError(
+            "mode=build no longer accepts unused legacy keys: "
+            f"{', '.join(removed)}. Remove them from the build configuration. "
+            "Build uses misc.result_json only; use sample-stage settings for selection, plots, "
+            "and DAT exports."
+        )
+
+
+def validate_sample_config_keys(cfg: Dict[str, Any]) -> None:
+    """Reject unsupported sample-stage sections, paths, and miscellaneous settings."""
+    unknown_top = sorted(set(cfg) - _SAMPLE_TOP_LEVEL_KEYS)
+    if unknown_top:
+        raise ValueError(
+            "Unsupported mode=sample top-level configuration key(s): "
+            + ", ".join(unknown_top)
+        )
+    paths = cfg.get("paths", {})
+    if not isinstance(paths, dict):
+        raise ValueError("'paths' section must be a mapping/dictionary")
+    unknown_paths = sorted(set(paths) - _SAMPLE_PATH_KEYS)
+    if unknown_paths:
+        raise ValueError(
+            "Unsupported mode=sample path key(s): "
+            + ", ".join(f"paths.{key}" for key in unknown_paths)
+        )
+    sample_cfg = cfg.get("sample", {})
+    if sample_cfg is not None and not isinstance(sample_cfg, dict):
+        raise ValueError("'sample' section must be a mapping/dictionary")
+    unknown_sample = sorted(set(sample_cfg or {}) - _SAMPLE_KEYS)
+    if unknown_sample:
+        raise ValueError(
+            "Unsupported mode=sample key(s): "
+            + ", ".join(f"sample.{key}" for key in unknown_sample)
+        )
+    featurizer_cfg = cfg.get("featurizer", {})
+    if not isinstance(featurizer_cfg, dict):
+        raise ValueError("'featurizer' section must be a mapping/dictionary")
+    unknown_featurizer = sorted(set(featurizer_cfg) - _SAMPLE_FEATURIZER_KEYS)
+    if unknown_featurizer:
+        raise ValueError(
+            "Unsupported mode=sample featurizer key(s): "
+            + ", ".join(f"featurizer.{key}" for key in unknown_featurizer)
+        )
+    compute_cfg = featurizer_cfg.get("config", {})
+    if not isinstance(compute_cfg, dict):
+        raise ValueError("'featurizer.config' section must be a mapping/dictionary")
+    unknown_compute = sorted(set(compute_cfg) - _SAMPLE_COMPUTE_KEYS)
+    if unknown_compute:
+        raise ValueError(
+            "Unsupported mode=sample compute key(s): "
+            + ", ".join(f"featurizer.config.{key}" for key in unknown_compute)
+        )
+    misc = cfg.get("misc", {})
+    if not isinstance(misc, dict):
+        raise ValueError("'misc' section must be a mapping/dictionary")
+    unknown = sorted(set(misc) - _SAMPLE_MISC_KEYS)
+    if unknown:
+        qualified = ", ".join(f"misc.{key}" for key in unknown)
+        raise ValueError(f"Unsupported mode=sample configuration key(s): {qualified}")
+
+
 def validate_mode_config(cfg: Dict[str, Any]) -> None:
     """Validate required fields by run mode and provide actionable messages."""
     mode = str(cfg.get("mode", "build")).strip().lower()
@@ -285,6 +383,7 @@ def validate_mode_config(cfg: Dict[str, Any]) -> None:
         raise ValueError("'paths' section must be a mapping/dictionary")
 
     if mode == "build":
+        validate_build_config_keys(cfg)
         input_path = paths.get("input")
         if not input_path:
             raise ValueError(
@@ -297,34 +396,81 @@ def validate_mode_config(cfg: Dict[str, Any]) -> None:
         if not feat_cfg:
             raise ValueError(
                 "mode=build requires featurizer section with featurizer.name. "
-                "Use one of: sevennet, wacsf"
+                "Use one of: sevennet, wacsf, kme"
             )
 
         feat_name = str(feat_cfg.get("name", "")).strip().lower()
         if not feat_name:
             raise ValueError(
                 "mode=build requires featurizer.name. "
-                "Use one of: sevennet, wacsf"
+                "Use one of: sevennet, wacsf, kme"
             )
 
     elif mode == "sample":
-        cache_path = paths.get("cache")
-        if not cache_path:
+        validate_sample_config_keys(cfg)
+        sample_cfg = cfg.get("sample")
+        if sample_cfg is None:
+            raise ValueError(
+                "mode=sample requires 'sample' section; the legacy 'chess' section is no longer supported. "
+                "Generate a template with: python -m chesskit --preset chess-sample > config_sample.yaml"
+            )
+        elif not isinstance(sample_cfg, dict):
+            raise ValueError("'sample' section must be a mapping/dictionary")
+
+        if not paths.get("cache"):
             raise ValueError(
                 "mode=sample requires paths.cache (HDF5 cache from build stage). "
                 "Example: paths.cache: cache/all_embeddings.h5"
             )
 
-        if "chess" not in cfg or not isinstance(cfg.get("chess"), dict):
+        metric_raw = str(sample_cfg.get("metric", "fisherrao")).strip().lower()
+        if metric_raw not in {"fisherrao", "hellinger", "kme"}:
             raise ValueError(
-                "mode=sample requires 'chess' section. "
-                "Generate a template with: python -m chesskit --preset chess-sample > config_sample.yaml"
+                f"sample.metric={metric_raw!r} is not supported. "
+                "Valid canonical values: 'fisherrao', 'hellinger', 'kme' (all FPS only)."
+            )
+        metric = metric_raw
+
+        moment, _random_refinement = parse_sample_moment(sample_cfg.get("moment", 0))
+        epsilon_R = float(sample_cfg.get("epsilon_R", 0.0))
+        if moment not in {0, 1}:
+            raise ValueError(
+                "sample.moment must be 0 or 1 (use '1 random' for the random baseline), "
+                f"got {sample_cfg.get('moment')!r}"
+            )
+        if epsilon_R < 0.0:
+            raise ValueError(f"sample.epsilon_R must be non-negative, got {epsilon_R!r}")
+        if moment == 1 and (metric != "fisherrao" or bool(sample_cfg.get("soft_chess", False))):
+            raise ValueError(
+                "sample.moment=1 is supported only for Hard CHESS: "
+                "sample.metric='fisherrao' with sample.soft_chess=false."
+            )
+
+        selector_raw = str(sample_cfg.get("selector", "fps")).strip().lower()
+        if selector_raw == "fps":
+            selector = "fps"
+        else:
+            raise ValueError(
+                f"sample.selector={selector_raw!r} is not supported. "
+                "Valid values: 'fps'."
+            )
+
+        # Strict selector x metric compatibility matrix.
+        _allowed = {
+            ("fisherrao", "fps"),
+            ("hellinger", "fps"),
+            ("kme", "fps"),
+        }
+        if (metric, selector) not in _allowed:
+            raise ValueError(
+                f"sample.selector={selector_raw!r} is not supported for sample.metric={metric_raw!r}. " +
+                "Allowed combinations: fisherrao+fps, hellinger+fps, kme+fps."
             )
 
         if "featurizer" in cfg:
             info(
-                "Note: mode=sample ignores featurizer settings; "
-                "sampling uses only paths.cache produced by build stage"
+                "Note: mode=sample does not run the featurizer; only "
+                "featurizer.config device and multi_gpu compute controls are used"
             )
     else:
         raise ValueError(
@@ -336,14 +482,11 @@ def validate_gpu_config(cfg: Dict[str, Any]) -> None:
     """
     Validate GPU-related configuration settings.
     
-    Checks multi_gpu and gpu_ids fields for correctness and availability.
+    Checks whether requested automatic multi-GPU execution is available.
     Logs warnings if requested GPUs are not available.
     
     Args:
         cfg: Configuration dictionary (typically from load_config)
-        
-    Raises:
-        ValueError: If gpu_ids contains invalid values
         
     Example:
         >>> cfg = load_config("config.yaml")
@@ -362,8 +505,6 @@ def validate_gpu_config(cfg: Dict[str, Any]) -> None:
         return
     
     multi_gpu = gpu_cfg.get("multi_gpu", False)
-    gpu_ids = gpu_cfg.get("gpu_ids", None)
-    
     if not multi_gpu:
         # Single GPU mode, no validation needed
         return
@@ -378,24 +519,7 @@ def validate_gpu_config(cfg: Dict[str, Any]) -> None:
         )
         return
     
-    if gpu_ids is None:
-        # Will use all available GPUs
-        info(f"[config] Multi-GPU mode: will use all {len(available)} GPUs {available}")
-        return
-    
-    # Validate specific gpu_ids
-    if not isinstance(gpu_ids, list):
-        raise ValueError(
-            f"gpu_ids must be a list of integers, got {type(gpu_ids).__name__}"
-        )
-    
-    invalid = [g for g in gpu_ids if g not in available]
-    if invalid:
-        raise ValueError(
-            f"Requested GPU IDs {invalid} not in available GPUs {available}"
-        )
-    
-    info(f"[config] Multi-GPU mode: using {len(gpu_ids)} GPUs {gpu_ids}")
+    info(f"[config] Multi-GPU mode: automatically using all {len(available)} visible GPUs {available}")
 
 
 def write_preset(kind: str) -> None:
@@ -403,10 +527,10 @@ def write_preset(kind: str) -> None:
     Write preset YAML to stdout.
     
     Args:
-          kind: "sevennet-build", "wacsf-build", or "chess-sample"
+            kind: "sevennet-build", "wacsf-build", "kme-build", "chess-sample",
+                "kme-sample"
     """
     try:
-        import yaml
         import tempfile
         import sys
         
@@ -426,8 +550,8 @@ def write_preset(kind: str) -> None:
 __all__ = [
     "load_config",
     "validate_mode_config",
+    "validate_build_config_keys",
+    "validate_sample_config_keys",
     "validate_gpu_config",
     "write_preset",
-    "_get_system_summary",
-    "_write_header_files",
 ]

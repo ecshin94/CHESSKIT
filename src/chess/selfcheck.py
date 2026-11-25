@@ -31,7 +31,7 @@ def _make_tiny_extxyz(path: str, n_frames: int = 4) -> None:
 
     frames = []
     rng = np.random.default_rng(0)
-    for _ in range(n_frames):
+    for frame_index in range(n_frames):
         atoms = Atoms(
             numbers=[11, 17, 11, 17],
             positions=[[0, 0, 0], [2.0, 0, 0], [0, 2.0, 0], [0, 0, 2.0]],
@@ -39,6 +39,7 @@ def _make_tiny_extxyz(path: str, n_frames: int = 4) -> None:
             pbc=True,
         )
         atoms.arrays["forces"] = rng.normal(0.0, 0.01, size=(len(atoms), 3)).astype(np.float32)
+        atoms.positions[0, 0] += 0.05 * frame_index
         frames.append(atoms)
 
     write(path, frames, format="extxyz")
@@ -70,10 +71,7 @@ def _run_pipeline_smoke(device: str, tmp_path):
                 "multi_gpu": False,
             },
         },
-        "misc": {
-            "seed": 0,
-            "plot_graphs": False,
-        },
+        "misc": {"result_json": None},
     }
 
     cfg_sample = {
@@ -83,20 +81,16 @@ def _run_pipeline_smoke(device: str, tmp_path):
             "cache": cache,
             "report_dir": out_dir,
         },
-        "chess": {
+        "sample": {
             "metric": "fisherrao",
             "k_boe": 4,
             "block_size": 4096,
-            "radius_stop": -1.0,
             "k_select": 2,
             "seed": 0,
-            "sample_frames": 256,
-            "batch_ref": 128,
             "boe_batch_size": 128,
             "assign_batch": 128,
         },
         "featurizer": {
-            "name": "wacsf",
             "config": {
                 "device": device,
                 "multi_gpu": False,
@@ -148,7 +142,7 @@ def run_quickcheck(mode: Literal["cpu", "gpu", "both"], verbose: bool = False) -
         pytest exit code.
     """
     try:
-        import pytest  # noqa: F401
+        import pytest
     except ImportError:
         print("ERROR: pytest is required for --quickcheck. Install with: pip install pytest")
         return 1
@@ -156,8 +150,6 @@ def run_quickcheck(mode: Literal["cpu", "gpu", "both"], verbose: bool = False) -
     with tempfile.TemporaryDirectory(prefix="chess_quickcheck_") as td:
         test_file = Path(td) / "test_quickcheck_runtime.py"
         test_file.write_text(_build_pytest_module(), encoding="utf-8")
-
-        import pytest
 
         args = [str(test_file), "-q"]
         if verbose:

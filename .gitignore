@@ -45,8 +45,7 @@ pip-delete-this-directory.txt
 htmlcov/
 .tox/
 .nox/
-.coverage
-.coverage.*
+.coverage*
 .cache
 nosetests.xml
 coverage.xml
@@ -145,4 +144,10 @@ report/
 cache/
 embedding_files/
 work/
+/output/
+/third_party/
 *.extxyz
+renormalization_graph_subset*/
+multiresolution_subset*/
+selected_indices*.dat
+selected_indices*.txt

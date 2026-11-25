@@ -339,7 +339,6 @@ def wacsf_embeddings_impl(
     h5_path: str,
     batch_size: int = 64,
     multi_gpu: bool = False,
-    gpu_ids: Optional[List[int]] = None,
 ) -> Tuple[List[int], str]:
     """Compute wACSF descriptors for a list of ASE Atoms and write to HDF5.
 
@@ -379,7 +378,7 @@ def wacsf_embeddings_impl(
 
     # ── Device selection ────────────────────────────────────────────────────
     if multi_gpu:
-        dev_str, device_ids = _pick_devices(multi_gpu=True, gpu_ids=gpu_ids)
+        dev_str, device_ids = _pick_devices(multi_gpu=True)
     else:
         dev_str = _pick_device() if device_pref == "auto" else device_pref
         device_ids = None
@@ -412,18 +411,18 @@ def wacsf_embeddings_impl(
         ]
         frame_splits = [(lo, hi) for lo, hi in frame_splits if lo < hi]
         actual_n = len(frame_splits)
-        used_gpu_ids = device_ids[:actual_n]
+        selected_device_ids = device_ids[:actual_n]
         shard_paths = [
             os.path.join(out_dir, f"_wacsf_shard_{i}.h5") for i in range(actual_n)
         ]
 
         info(
-            f"Launching {actual_n} wACSF worker process(es) across GPUs {used_gpu_ids}."
+            f"Launching {actual_n} wACSF worker process(es) across GPUs {selected_device_ids}."
         )
         mp.spawn(
             _wacsf_inference_worker,
             args=(
-                used_gpu_ids,
+                selected_device_ids,
                 frame_splits,
                 tmp_xyz,
                 shard_paths,
@@ -479,7 +478,7 @@ def wacsf_embeddings_impl(
         info(
             f"wACSF embeddings written: {E_norm.shape[0]} atom(s) across {n_frames} frame(s) to {h5_path}"
         )
-        return frame_counts, f"cuda:{used_gpu_ids[0]}"
+        return frame_counts, f"cuda:{selected_device_ids[0]}"
 
     # Pre-build parameter tensors on device (reused across frames)
     g2_t = (

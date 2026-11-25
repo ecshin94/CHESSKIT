@@ -1,0 +1,40 @@
+# Sample stage reads an existing HDF5 cache from build mode.
+# paths.cache must match the cache path produced by build mode,
+# and that cache must already contain the frame-level KME vectors (X_frame).
+mode: sample
+
+paths:
+  # Input structure file (ASE-readable, e.g., .extxyz)
+  input: ./YOUR_DATASET.extxyz
+  # Input cache from build stage
+  cache: cache/YOUR_DATASET.h5
+  # Output directory for report and plots
+  report_dir: report
+
+sample:
+  # Cache-only frame-vector metric
+  metric: kme
+  # FPS is the only supported selector.
+  selector: fps
+  # Distance compute block size
+  block_size: 200000
+
+  # If k_select is set, it takes priority and radius_stop is ignored.
+  # Stop radius (finite value). Used when k_select is omitted or set to "all".
+  radius_stop: 0.001
+
+  # Optional explicit target count
+  # k_select: all
+
+  # Random seed for sampling
+  seed: 42
+
+  # Number of sampling folds (1 = single run; >1 uses seed, seed+1, ... and reports mean±std)
+  n_folds: 1
+misc:
+  # Save plots: true | false
+  plot_graphs: true
+  # Save selected_indices.dat / kcenter_radius.dat companion text files
+  save_dat_files: true
+  # JSON report filename under paths.report_dir, null disables
+  result_json: result.json

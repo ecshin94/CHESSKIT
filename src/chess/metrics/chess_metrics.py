@@ -12,7 +12,6 @@ __all__ = [
     "prepare_fisherrao_phi_np",
     "prepare_fisherrao_phi_torch",
     "fisherrao_knn_from_phi",
-    "auto_radius_from_nn_fisherrao",
     "pairwise_angles_degrees_from_phi",
 ]
 
@@ -69,7 +68,6 @@ def fisherrao_knn_from_phi(
     block_size: int = 1024,
     device: str = "cpu",
     multi_gpu: bool = False,
-    gpu_ids=None,
     knn_mode: str = "fast",
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Fisher–Rao k-NN within a set of sqrt-normalized histograms.
@@ -104,7 +102,7 @@ def fisherrao_knn_from_phi(
     if multi_gpu and _HAS_TORCH:
         from ..core import _pick_devices
 
-        _, device_ids = _pick_devices(multi_gpu=True, gpu_ids=gpu_ids)
+        _, device_ids = _pick_devices(multi_gpu=True)
 
     use_device = device
     if use_device == "cpu":
@@ -179,123 +177,6 @@ def fisherrao_knn_from_phi(
         nn_dist[lo:hi] = np.arccos(top_cos).astype(np.float64)
     return nn_idx, nn_dist
 
-
-
-def auto_radius_from_nn_fisherrao(
-    H_boe_all: np.ndarray,
-    fr_eps: float,
-    sample_frames: int = 4096,
-    batch_ref: int = 1024,
-    seed: int = 0,
-    multi_gpu: bool = False,
-    gpu_ids = None,
-    knn_mode: str = "fast",
-) -> float:
-    """
-    Estimate radius stop via median nearest‑neighbor Fisher–Rao distance.
-    
-    Args:
-        H_boe_all: BoE histograms (N_frames, n_vocab)
-        fr_eps: Fisher-Rao epsilon for smoothing
-        sample_frames: Number of probe frames to sample
-        batch_ref: Number of reference frames
-        seed: Random seed
-        multi_gpu: Enable multi-GPU acceleration
-        gpu_ids: Specific GPU indices (None = all available)
-        
-    Returns:
-        Median nearest-neighbor Fisher-Rao distance
-    """
-    rng = np.random.RandomState(int(seed))
-    n = H_boe_all.shape[0]
-    s = min(n, int(sample_frames))
-    if s <= 1:
-        return 0.0
-    probes = rng.choice(n, size=s, replace=False)
-    refs = rng.choice(n, size=min(n, int(batch_ref)), replace=False)
-
-    mode = str(knn_mode).strip().lower()
-    if mode not in {"fast", "exact", "approx"}:
-        raise ValueError(f"knn_mode must be one of ['approx', 'exact', 'fast'], got {knn_mode!r}")
-    if mode == "approx":
-        mode = "fast"
-
-    use_torch = _HAS_TORCH and mode == "fast"
-    if use_torch:
-        from ..core import _pick_devices
-        import torch
-        
-        if multi_gpu:
-            # Multi-GPU path
-            device_str, device_ids = _pick_devices(multi_gpu=True, gpu_ids=gpu_ids)
-            
-            if device_ids and len(device_ids) > 1:
-                # Actually use multiple GPUs
-                from ..distributed import split_data_across_gpus
-
-                # Prepare Phi on primary GPU
-                primary_device = f"cuda:{device_ids[0]}"
-                Phi = prepare_fisherrao_phi_torch(H_boe_all, fr_eps, primary_device)
-
-                # Split probes across GPUs
-                probe_chunks = split_data_across_gpus(probes, len(device_ids))
-
-                # Compute distances on each GPU
-                nn_list = []
-                R = Phi.index_select(0, torch.from_numpy(refs).to(primary_device))
-
-                for probe_chunk, device_id in zip(probe_chunks, device_ids):
-                    dev = f"cuda:{device_id}"
-                    # Index on primary_device first, then move shard to target GPU
-                    A = Phi.index_select(
-                        0, torch.from_numpy(probe_chunk).to(primary_device)
-                    ).to(dev)
-                    R_local = R.to(dev)
-                    cos = A @ R_local.t()
-                    cos = torch.clamp(cos, 0.0, 1.0)
-                    nn_cos = torch.max(cos, dim=1).values
-                    nn = torch.acos(nn_cos)
-                    nn_list.append(nn.cpu().numpy())
-
-                nn_all = np.concatenate(nn_list)
-                med = float(np.median(nn_all))
-            else:
-                # Fall back to single GPU
-                device = f"cuda:{device_ids[0]}" if device_ids else "cuda"
-                Phi = prepare_fisherrao_phi_torch(H_boe_all, fr_eps, device)
-                A = Phi.index_select(0, torch.from_numpy(probes).to(device))
-                R = Phi.index_select(0, torch.from_numpy(refs).to(device))
-                cos = A @ R.t()
-                cos = torch.clamp(cos, 0.0, 1.0)
-                nn_cos = torch.max(cos, dim=1).values
-                nn = torch.acos(nn_cos)
-                med = float(torch.median(nn).item())
-        else:
-            # Single device path (original)
-            device = _pick_device()
-            Phi = prepare_fisherrao_phi_torch(H_boe_all, fr_eps, device)
-            A = Phi.index_select(0, torch.from_numpy(probes).to(device))
-            R = Phi.index_select(0, torch.from_numpy(refs).to(device))
-            cos = A @ R.t()
-            cos = torch.clamp(cos, 0.0, 1.0)
-            nn_cos = torch.max(cos, dim=1).values
-            nn = torch.acos(nn_cos)
-            med = float(torch.median(nn).item())
-    else:
-        Phi = prepare_fisherrao_phi_np(H_boe_all, fr_eps)
-        A = Phi[probes]
-        R = Phi[refs]
-        cos = A @ R.T
-        np.clip(cos, 0.0, 1.0, out=cos)
-        nn_cos = np.max(cos, axis=1)
-        nn = np.arccos(nn_cos)
-        med = float(np.median(nn)) if nn.size else 0.0
-
-    info(
-        f"Estimated radius_stop from median nearest-neighbor Fisher-Rao distance: {fmt_float(med)} "
-        f"using sample={s:,} and refs={len(refs):,}."
-    )
-    return med
 
 
 def pairwise_angles_degrees_from_phi(Phi: np.ndarray, max_pairs: int = 2_000_000, seed: int = 0) -> np.ndarray:
