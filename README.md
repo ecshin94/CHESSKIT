@@ -44,8 +44,8 @@ If you use CHESSKIT in your research, please cite:
   title={Information-Geometric Conditioning of Atomistic Datasets for Efficient Learning},
   author={Shin, Eui-Cheol and Jeon, Sang Ho and Nayir, Nadire},
   year={2026},
-  doi={10.26434/chemrxiv.15003351/v2},
-  url={https://doi.org/10.26434/chemrxiv.15003351/v2},
+  doi={10.26434/chemrxiv.15003351/v3},
+  url={https://doi.org/10.26434/chemrxiv.15003351/v3},
   publisher={ChemRxiv}
 }
 ```
