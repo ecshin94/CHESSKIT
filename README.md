@@ -56,4 +56,4 @@ MIT License. See [LICENSE](LICENSE).
 
 ## Contact
 
-Open an issue at [GitHub Issues](https://github.com/ecshin94/CHESS-toolkit/issues) or email [shin@pdi-berlin.de](mailto:shin@pdi-berlin.de).
+Open an issue at [GitHub Issues](https://github.com/ecshin94/CHESSKIT/issues) or email [shin@pdi-berlin.de](mailto:shin@pdi-berlin.de).

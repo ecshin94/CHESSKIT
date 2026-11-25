@@ -76,9 +76,9 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ecshin94/CHESS-toolkit"
-Repository = "https://github.com/ecshin94/CHESS-toolkit"
-Issues = "https://github.com/ecshin94/CHESS-toolkit/issues"
+Homepage = "https://github.com/ecshin94/CHESSKIT"
+Repository = "https://github.com/ecshin94/CHESSKIT"
+Issues = "https://github.com/ecshin94/CHESSKIT/issues"
 
 [project.scripts]
 chesskit = "chess.cli:main"

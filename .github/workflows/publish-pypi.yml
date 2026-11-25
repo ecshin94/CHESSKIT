@@ -1,14 +1,12 @@
 name: Publish to PyPI
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       ref:
         description: "Git ref to publish (tag or commit)"
         required: false
-        default: "v0.1.0"
+        default: "v0.2.0"
 
 jobs:
   build:
