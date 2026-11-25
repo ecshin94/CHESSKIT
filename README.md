@@ -2,7 +2,7 @@
   <img src="assets/logo.png" width="425" alt="CHESSKIT logo"/>
 </p>
 
-<h1 align="center">CHESSKIT</h1>
+<h1 align="left">CHESSKIT</h1>
 
 CHESSKIT selects representative structures from atomistic trajectories using information-geometric sampling.
 
