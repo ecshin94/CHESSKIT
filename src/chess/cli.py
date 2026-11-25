@@ -30,7 +30,7 @@ def main() -> int:
     """
     parser = argparse.ArgumentParser(
         prog="chesskit",
-        description="CHESS Frame Selection Toolkit",
+        description=f"CHESS - Frame Selection Toolkit v{__version__}",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
