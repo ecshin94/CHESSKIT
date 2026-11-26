@@ -18,7 +18,7 @@ Examples:
     >>> cfg = load_config("config.yaml")
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __author__ = "Eui-Cheol Shin"
 __license__ = "MIT"
 
